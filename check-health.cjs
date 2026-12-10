@@ -4,6 +4,8 @@
  *   2. SkyHelper 每日任務 API
  *   3. 抽樣幾張 wikia 熱鏈圖片
  *   4. 先祖中文對照覆蓋率（新季節先祖沒中文名 → 寄信提醒；verify 只當警告不會擋部署）
+ *   5. 築巢工坊輪換是否與 Wiki 同步
+ *   6. 當季每位先祖都有兌換樹資料（蠟燭預算分頁的兌換樹要用）
  * 任一失敗 → exit 1。建議每週跑一次（GitHub Actions 已排程）。
  */
 const fs = require('fs');
@@ -133,6 +135,27 @@ function getBody(url) {
     if (theirs === null) bad('讀不到 Wiki 的 (current) 標記，無法確認輪換是否同步（Wiki 掛了或版面改了）');
     else if (theirs === mine) ok(`第 ${mine}／${ROT.length} 輪，與 Wiki 一致`);
     else bad(`輪換對不上：我們算第 ${mine} 輪，Wiki 標第 ${theirs} 輪 → Wiki 可能改了輪次表，請重跑 gen_workshop.cjs`);
+  }
+
+  // 6) 當季每位先祖都有兌換樹資料
+  // 蠟燭預算分頁的兌換樹靠 skydata 的 items（含 id / p 版面）。曾經當季先祖的兌換清單
+  // 空了兩個月沒人發現，這裡每週檢查一次，空了就寄信。沒有當季（季間空檔）就略過算通過。
+  console.log('[6] 當季先祖兌換樹資料');
+  {
+    const SD = globalThis.SKYDATA;
+    const pacToday6 = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+    const cur = (SD.seasons || []).find(x => x.start && x.end && x.start <= pacToday6 && pacToday6 <= x.end);
+    if (!cur) ok('目前沒有進行中的季節，略過（' + pacToday6 + '）');
+    else {
+      const byName = new Map((SD.spirits || []).map(x => [x.name, x]));
+      const broken = cur.spirits.filter(n => {
+        const sp = byName.get(n);
+        return !sp || !sp.items || !sp.items.length || !sp.items.every(it => it.id && it.p);
+      });
+      broken.length === 0
+        ? ok(cur.short + ' 季 ' + cur.spirits.length + ' 位先祖都有兌換樹資料')
+        : bad(cur.short + ' 季有 ' + broken.length + '/' + cur.spirits.length + ' 位先祖兌換樹資料缺漏（items 空或缺 id/p）：' + broken.join('、') + ' → 檢查 build-skydata.cjs 與 skygame-data 來源');
+    }
   }
 
   console.log(`\n結果：${fails ? '✗ ' + fails + ' 項失敗' : '✓ 外部依賴全部正常'}`);

@@ -44,7 +44,8 @@ global.window.WORKSHOP_ANCHOR = globalThis.__WA;
 eval([
   read('util.js'), read('shards.js'), read('app.js'),
   'globalThis.__api = { workshopWeek, nextWorkshopFlip, dyeWeek, renderWorkshop, renderDye,'
-  + ' renderTsCalendar, tsArrival, tsCurrentK, dedupeQuests, qZh, isGuideRow, isBrokenRow };',
+  + ' renderTsCalendar, tsArrival, tsCurrentK, dedupeQuests, qZh, isGuideRow, isBrokenRow,'
+  + ' treeNeedsPass, seasonTreeSpirits, treeToggle, treeStats, candlePlan };',
 ].join(LF + ';' + LF));
 const api = globalThis.__api;
 
@@ -157,6 +158,69 @@ eq(dup[0].images.length, 1, '合併後保留帶圖那筆的附件');
 ['Pick up a Crab', 'Catch the wandering lights under the sea in Treasure Reef'].forEach(en => {
   /[A-Za-z]/.test(api.qZh(en)) ? bad('翻譯殘留英文：' + api.qZh(en)) : ok('「' + en.slice(0, 40) + '」翻譯無殘留英文');
 });
+
+/* ---------- 5. 蠟燭預算：兌換樹 ---------- */
+console.log('[5] 蠟燭預算：兌換樹與試算');
+// 全部用假資料造期望值，資料集每天更新也不會壞
+const tierSp = { name: 'T', items: [
+  { id: 'a', p: [0, 1], t: 1, cost: { sc: 3 } },
+  { id: 'b', p: [1, 1], t: 1, cost: { sc: 5, h: 1 } },
+  { id: 'c', p: [2, 0], t: 2, cost: { c: 2 }, sp: 1 },
+  { id: 'd', p: [3, 2], t: 2, cost: { sh: 4 }, ult: 1 },
+] };
+const nodeSp = { name: 'N', items: [
+  { id: 'r', p: [0, 1], cost: {} },
+  { id: 'x', p: [1, 1], par: 0, cost: { sc: 2 } },
+  { id: 'y', p: [2, 1], par: 1, cost: { sc: 4 } },
+  { id: 'z', p: [1, 0], par: 0, cost: { sc: 8 } },
+] };
+eq(api.treeNeedsPass({ sp: 1 }), true, '季卡限定節點需要季卡');
+eq(api.treeNeedsPass({ ult: 1 }), true, '終極禮物需要季卡');
+eq(api.treeNeedsPass({ name: 'x' }), false, '一般節點不需要季卡');
+// tier：單純切換，且不改動傳入的 Set
+const s0 = new Set(['a']);
+const s1 = api.treeToggle(tierSp, 'b', s0);
+eq([...s1].sort().join(','), 'a,b', 'tier 格式：點未解鎖 → 只加該節點');
+eq([...s0].join(','), 'a', '  傳入的 Set 沒被改動');
+eq([...api.treeToggle(tierSp, 'a', s1)].join(','), 'b', 'tier 格式：點已解鎖 → 只取消該節點');
+eq(api.treeToggle(tierSp, 'nope', s0).size, 1, '不存在的 id 不影響結果');
+// node：解鎖連祖先、取消連子孫
+const n1 = api.treeToggle(nodeSp, 'y', new Set());
+eq([...n1].sort().join(','), 'r,x,y', 'node 格式：解鎖末端 → 連祖先一起解鎖');
+const n2 = api.treeToggle(nodeSp, 'x', new Set(['r', 'x', 'y', 'z']));
+eq([...n2].sort().join(','), 'r,z', 'node 格式：取消中間 → 連子孫取消，其他分支不動');
+const nIn = new Set(['r']);
+api.treeToggle(nodeSp, 'y', nIn);
+eq(nIn.size, 1, 'node 格式也不改動傳入的 Set');
+// treeStats
+const st1 = api.treeStats([tierSp], new Set(['a', 'c']), true);
+eq(st1.total, 4, '有季卡：total 含季卡節點');
+eq(st1.done, 2, '  done 計已解鎖');
+eq(JSON.stringify(st1.spent), JSON.stringify({ sc: 3, c: 2 }), '  spent 逐鍵加總');
+eq(JSON.stringify(st1.remain), JSON.stringify({ sc: 5, h: 1, sh: 4 }), '  remain 逐鍵加總');
+const st2 = api.treeStats([tierSp], new Set(['a', 'c']), false);
+eq(st2.total, 2, '沒季卡：季卡節點不計入 total');
+eq(st2.done, 1, '  季卡節點即使被標記也不計 done');
+eq(JSON.stringify(st2.spent), JSON.stringify({ sc: 3 }), '  spent 不含季卡節點');
+eq(JSON.stringify(st2.remain), JSON.stringify({ sc: 5, h: 1 }), '  remain 不含季卡節點');
+const st3 = api.treeStats([tierSp, nodeSp], new Set(), true);
+eq(st3.remain.sc, 3 + 5 + 2 + 4 + 8, '多位先祖的 remain 會合併加總');
+// seasonTreeSpirits（用假季節＋暫時塞進假先祖）
+const realSp = global.window.SKYDATA.spirits;
+global.window.SKYDATA.spirits = [tierSp, nodeSp, { name: 'E', items: [] }, { name: 'M', items: [{ name: 'noid' }] }];
+eq(api.seasonTreeSpirits({ spirits: ['N', 'E', 'M', 'T', 'ghost'] }).map(s => s.name).join(','), 'N,T', 'seasonTreeSpirits：依季節順序，略過空樹／缺 id／不存在的先祖');
+eq(api.seasonTreeSpirits(null).length, 0, 'seasonTreeSpirits(null) → []');
+global.window.SKYDATA.spirits = realSp;
+// candlePlan
+const pl1 = api.candlePlan({ have: 10, target: 50, perDay: 5, daysLeft: 8 });
+eq(pl1.need, 40, 'candlePlan：need = target - have');
+eq(pl1.obtainable, 50, '  obtainable = have + perDay × daysLeft');
+eq(pl1.ok, true, '  剛好夠 → ok');
+eq(pl1.perDayNeeded, 5, '  perDayNeeded = need / daysLeft');
+eq(api.candlePlan({ have: 10, target: 51, perDay: 5, daysLeft: 8 }).ok, false, '差 1 根 → 不 ok');
+const pl2 = api.candlePlan({ have: 60, target: 50, perDay: 0, daysLeft: 0 });
+eq(pl2.need + ',' + pl2.ok + ',' + pl2.perDayNeeded, '0,true,0', '已經夠了：need 0、ok、每天 0');
+eq(api.candlePlan({ have: 0, target: 5, perDay: 9, daysLeft: 0 }).perDayNeeded, Infinity, '季節已結束且還差 → perDayNeeded = Infinity');
 
 console.log('');
 console.log('結果：' + (fails ? '✗ ' + fails + ' 項失敗（通過 ' + passes + '）' : '✓ 全部通過（' + passes + ' 項）'));

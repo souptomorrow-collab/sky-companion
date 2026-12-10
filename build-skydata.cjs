@@ -83,6 +83,7 @@ const TYPE_ZH = {
   HairAccessory: '髮飾', Cape: '斗篷', Held: '手持物', Prop: '道具', Emote: '表情', Stance: '站姿',
   Call: '叫聲', Spell: '法術', Music: '樂譜', Quest: '任務', WingBuff: '光翼', Special: '特殊',
   Instrument: '樂器', Necktie: '頸飾', HighFive: '互動',
+  OutfitShoes: '服裝', HeadAccessory: '頭飾', Furniture: '家具', // OutfitShoes＝連鞋一體的服裝，物品名本身就叫 Outfit
 };
 const COST_KEYS = ['c', 'h', 'ac', 'sc', 'sh', 'ec'];
 
@@ -95,34 +96,93 @@ function costOf(node) {
 const WIKIA_PREFIX = 'https://static.wikia.nocookie.net/sky-children-of-the-light/images/';
 function stripWikia(u) { return u && u.startsWith(WIKIA_PREFIX) ? u.slice(WIKIA_PREFIX.length) : (u || ''); }
 
-// 走訪先祖樹（root node → n/ne/nw），收集物品與花費（保序、去重）
-function walkTree(rootGuid) {
+const tiersMap = new Map(get('spiritTreeTiers').map(x => [x.guid, x]));
+let lastCollide = false; // 最近一次 walkTree 的 node 格式是否有兩節點落在同一 [row,col]
+
+// 由節點與物品組出輸出項目；略過無名或 Placeholder
+function makeItem(node) {
+  const it = itemsMap.get(node.item);
+  if (!(it && it.name && it.name !== 'Placeholder')) return null;
+  const o = { name: it.name, type: TYPE_ZH[it.type] || it.type || '', cost: costOf(node) };
+  const ic = stripWikia(it.icon), pv = stripWikia(it.previewUrl);
+  if (ic) o.icon = ic;     // 物品小圖
+  if (pv) o.prev = pv;     // 外觀預覽（部分物品）
+  return { o, it };
+}
+// 版面欄位：id/p（依 withLayout）、sp/ult 旗標
+function addLayout(o, it, guid, p) {
+  o.id = guid;
+  o.p = p;
+  if (it.group === 'SeasonPass') o.sp = 1;
+  if (it.group === 'Ultimate') o.ult = 1;
+}
+
+// 走訪先祖樹，收集物品與花費（保序）。支援兩種格式：
+//  - node 格式：tree.node 為根；DFS（自己 → nw → n → ne）、去重
+//  - tier 格式：tree.tier 為第一層；依 next 串接，每層 rows 依序、每列左中右
+// withLayout 為 true 時加上版面欄位（id/p/t/par/sp/ult）
+function walkTree(tree, withLayout) {
   const out = [];
-  const seen = new Set();
-  (function visit(g) {
-    if (!g || seen.has(g)) return;
-    seen.add(g);
-    const node = nodesMap.get(g);
-    if (!node) return;
-    const it = itemsMap.get(node.item);
-    if (it && it.name && it.name !== 'Placeholder') {
-      const o = { name: it.name, type: TYPE_ZH[it.type] || it.type || '', cost: costOf(node) };
-      const ic = stripWikia(it.icon), pv = stripWikia(it.previewUrl);
-      if (ic) o.icon = ic;     // 物品小圖
-      if (pv) o.prev = pv;     // 外觀預覽（部分物品）
-      out.push(o);
+  lastCollide = false;
+  if (!tree) return out;
+  if (tree.node) {
+    const seen = new Set();
+    const posSeen = new Set();
+    (function visit(g, row, col, parIdx) {
+      if (!g || seen.has(g)) return;
+      seen.add(g);
+      const node = nodesMap.get(g);
+      if (!node) return;
+      const key = row + ',' + col;
+      if (posSeen.has(key)) lastCollide = true;
+      posSeen.add(key);
+      let myIdx = parIdx;
+      const r = makeItem(node);
+      if (r) {
+        const o = r.o;
+        if (withLayout) {
+          addLayout(o, r.it, g, [row, col]);
+          if (parIdx != null) o.par = parIdx;
+        }
+        out.push(o);
+        myIdx = out.length - 1;
+      }
+      visit(node.nw, row, 0, myIdx); visit(node.n, row + 1, col, myIdx); visit(node.ne, row, 2, myIdx);
+    })(tree.node, 0, 1, null);
+  } else if (tree.tier) {
+    const seenT = new Set();
+    let tg = tree.tier, t = 0, rowBase = 0;
+    while (tg && !seenT.has(tg)) {
+      seenT.add(tg);
+      const tier = tiersMap.get(tg);
+      if (!tier) break;
+      t++;
+      (tier.rows || []).forEach((row, k) => {
+        (row || []).forEach((ng, c) => {
+          if (!ng) return;
+          const node = nodesMap.get(ng);
+          if (!node) return;
+          const r = makeItem(node);
+          if (!r) return;
+          if (withLayout) { addLayout(r.o, r.it, ng, [rowBase + k, c]); r.o.t = t; }
+          out.push(r.o);
+        });
+      });
+      rowBase += (tier.rows || []).length;
+      tg = tier.next;
     }
-    visit(node.nw); visit(node.n); visit(node.ne);
-  })(rootGuid);
+  }
   return out;
 }
 
 // ---------- 先祖圖鑑 ----------
+const collideNames = []; // node 格式中版面座標碰撞的先祖（只統計用）
 const spirits = get('spirits')
   .filter(s => s.name && s.name !== 'Placeholder')
   .map(s => {
     const tree = s.tree ? treesMap.get(s.tree) : null;
-    const items = tree && tree.node ? walkTree(tree.node) : [];
+    const items = walkTree(tree, true);
+    if (lastCollide) collideNames.push(s.name);
     const totals = {};
     items.forEach(t => { for (const k in t.cost) totals[k] = (totals[k] || 0) + t.cost[k]; });
     return {
@@ -238,7 +298,7 @@ const events = get('events').map(e => ({
 const travelingSpirits = get('travelingSpirits')
   .map(t => {
     const tree = t.tree ? treesMap.get(t.tree) : null;
-    const items = tree && tree.node ? walkTree(tree.node) : [];
+    const items = walkTree(tree);
     const totals = {};
     items.forEach(x => { for (const k in x.cost) totals[k] = (totals[k] || 0) + x.cost[k]; });
     return { date: t.date, spirit: spiritName.get(t.spirit) || null, img: spiritImgG.get(t.spirit) || '', items, totals };
@@ -275,7 +335,7 @@ const specialVisits = get('specialVisits')
           const rec = svRec.get(g);
           if (!rec || !rec.spirit) return null;
           const tree = rec.tree ? treesMap.get(rec.tree) : null;
-          const items = tree && tree.node ? walkTree(tree.node) : [];
+          const items = walkTree(tree);
           const totals = {};
           items.forEach(t => { for (const k in t.cost) totals[k] = (totals[k] || 0) + t.cost[k]; });
           return { name: spiritName.get(rec.spirit) || null, img: spiritImgG.get(rec.spirit) || '', items, totals };
@@ -359,3 +419,4 @@ console.log('counts:', JSON.stringify(SKYDATA.meta.counts));
 // 抽樣檢查
 const sample = spirits.find(s => s.season === 'Gratitude' && s.items.length);
 console.log('範例先祖:', sample ? JSON.stringify({ name: sample.name, season: sample.season, items: sample.items.slice(0, 3), totals: sample.totals }) : '(none)');
+console.log('node 格式座標碰撞的樹:', collideNames.length, '棵；前 5:', collideNames.slice(0, 5).join(', ') || '(none)');

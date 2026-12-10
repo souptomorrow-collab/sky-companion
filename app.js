@@ -1224,8 +1224,194 @@ function renderSpecialVisits(now) {
   el.innerHTML = html;
 }
 
+/* ---------- 蠟燭預算：兌換樹純函式（不碰 DOM，test-logic.cjs 直接呼叫） ---------- */
+// 季卡限定或終極禮物（要用季節愛心換）都需要季卡
+function treeNeedsPass(it) { return !!(it && (it.sp || it.ult)); }
+// 依季節的先祖順序，回傳「有版面資料」的先祖（items 非空且每筆有 id 與 p）
+function seasonTreeSpirits(season) {
+  if (!season || !season.spirits) return [];
+  const all = (typeof window !== 'undefined' && window.SKYDATA && window.SKYDATA.spirits) || [];
+  const byName = new Map(all.map(s => [s.name, s]));
+  return season.spirits.map(n => byName.get(n))
+    .filter(s => s && s.items && s.items.length && s.items.every(it => it.id && it.p));
+}
+// 點節點：回傳新的 Set。tier 格式單純切換；node 格式（有 par）解鎖連祖先、取消連子孫
+function treeToggle(sp, id, doneSet) {
+  const out = new Set(doneSet);
+  const items = (sp && sp.items) || [];
+  const idx = items.findIndex(it => it.id === id);
+  if (idx < 0) return out;
+  const nodeFmt = items.some(it => it.par != null);
+  if (!nodeFmt) { if (out.has(id)) out.delete(id); else out.add(id); return out; }
+  if (!out.has(id)) {
+    let i = idx, n = 0;
+    while (i != null && items[i] && n++ <= items.length) { out.add(items[i].id); i = items[i].par; }
+  } else {
+    const gone = new Set([idx]);
+    let grew = true;
+    while (grew) {
+      grew = false;
+      items.forEach((it, i) => { if (!gone.has(i) && it.par != null && gone.has(it.par)) { gone.add(i); grew = true; } });
+    }
+    gone.forEach(i => out.delete(items[i].id));
+  }
+  return out;
+}
+// 統計：沒季卡時，季卡節點完全不計
+function treeStats(spirits, doneSet, hasPass) {
+  const r = { total: 0, done: 0, spent: {}, remain: {} };
+  const add = (t, cost) => Object.keys(cost || {}).forEach(k => { t[k] = (t[k] || 0) + cost[k]; });
+  (spirits || []).forEach(sp => (sp.items || []).forEach(it => {
+    if (!hasPass && treeNeedsPass(it)) return;
+    r.total++;
+    if (doneSet.has(it.id)) { r.done++; add(r.spent, it.cost); } else add(r.remain, it.cost);
+  }));
+  return r;
+}
+// 來不來得及：need=扣掉現有還差多少；obtainable=現有＋每日×剩餘天數
+function candlePlan({ have, target, perDay, daysLeft }) {
+  const need = Math.max(0, target - have);
+  const obtainable = have + perDay * daysLeft;
+  const ok = obtainable >= target;
+  const perDayNeeded = need <= 0 ? 0 : (daysLeft > 0 ? need / daysLeft : Infinity);
+  return { need, obtainable, ok, perDayNeeded };
+}
+
 /* ---------- 渲染：蠟燭預算 ---------- */
 let candlesBound = false;
+let treeBound = false;
+let treeCtx = null; // { season, spirits }；null = 沒有樹資料
+function treeDoneSet() { const a = Store.get('tree_done', []); return new Set(Array.isArray(a) ? a : []); }
+function treeHasPass() { return !!Store.get('c_pass', false); }
+const TREE_COST_ORDER = ['sc', 'sh', 'c', 'h', 'ac', 'ec']; // 顯示順序固定，免得「已花費」和「還需要」兩列幣別順序不同
+function treeCostText(t) {
+  const o = {};
+  TREE_COST_ORDER.forEach(k => { if (t && t[k]) o[k] = t[k]; });
+  Object.keys(t || {}).forEach(k => { if (!(k in o) && t[k]) o[k] = t[k]; });
+  const s = (typeof fmtTotals === 'function') ? fmtTotals(o) : JSON.stringify(o);
+  return s || '無';
+}
+function treeNodeHTML(it, items) {
+  const fc = (typeof fmtCost === 'function') ? fmtCost : () => '';
+  const free = !it.cost || !Object.keys(it.cost).length;
+  const costHtml = free ? '免費' : fc(it.cost);
+  const costPlain = free ? '免費' : costHtml.replace(/<[^>]*>/g, '');
+  const label = `${it.name} · ${it.type || ''} · ${costPlain}`;
+  const ic = iconUrl(it.icon);
+  const pass = treeNeedsPass(it);
+  const img = ic ? `<img class="tn-ic" src="${escapeHtml(ic)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.style.display='none';this.parentNode.classList.add('noimg')" />` : '';
+  // 連接線：父在下方 → 往下直線；父在同列 → 往父的方向橫線
+  let lk = '';
+  if (it.par != null && items[it.par]) {
+    const pp = items[it.par].p;
+    if (pp[0] < it.p[0]) lk = ' lk-d';
+    else if (pp[0] === it.p[0]) lk = pp[1] > it.p[1] ? ' lk-r' : ' lk-l';
+  }
+  return `<div class="tcell${lk}"><button type="button" class="tnode${ic ? '' : ' noimg'}${pass ? ' needpass' : ''}" data-id="${escapeHtml(it.id)}"${pass ? ' data-pass="1"' : ''} title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}" aria-pressed="false">`
+    + `${pass ? '<span class="pass-tag">季卡</span>' : ''}${img}<span class="tn-fb">${escapeHtml(it.type || '')}</span>`
+    + `<span class="tn-cost">${costHtml}</span><span class="tn-type">${escapeHtml(it.type || '')}</span></button></div>`;
+}
+// 一棵樹的格子：row 0 在最下面；tier 格式每層一塊，由高層排到低層
+function treeGridHTML(sp) {
+  const items = sp.items;
+  const rowsHTML = (list, cls) => {
+    const maxR = Math.max.apply(null, list.map(it => it.p[0])), minR = Math.min.apply(null, list.map(it => it.p[0]));
+    const cells = [];
+    for (let r = maxR; r >= minR; r--) for (let c = 0; c < 3; c++) {
+      const here = list.filter(it => it.p[0] === r && it.p[1] === c);
+      cells.push(here.length ? here.map(it => treeNodeHTML(it, items)).join('') : '<div class="tcell empty"></div>');
+    }
+    return `<div class="tree-grid${cls || ''}">${cells.join('')}</div>`;
+  };
+  if (items.some(it => it.t != null)) {
+    const tiers = [...new Set(items.map(it => it.t || 1))].sort((a, b) => b - a);
+    return tiers.map(t => `<div class="tree-tier"><div class="tier-label">第 ${t} 層</div>${rowsHTML(items.filter(it => (it.t || 1) === t))}</div>`).join('');
+  }
+  return rowsHTML(items, ' node-fmt');
+}
+function renderSeasonTrees(seasonOverride) {
+  const card = $('#tree-card');
+  const list = $('#tree-list');
+  // 有樹時，季節名稱／結束日／目標這三個手動欄位都由當季資料決定，隱藏起來
+  const setManual = show => $$('#tab-candles .c-manual').forEach(el => { el.hidden = !show; });
+  let season = null;
+  if (seasonOverride) season = ((window.SKYDATA && window.SKYDATA.seasons) || []).find(s => s.short === seasonOverride) || null;
+  else season = currentSeason(new Date());
+  const spirits = seasonTreeSpirits(season);
+  if (!spirits.length) {
+    treeCtx = null;
+    if (card) card.hidden = true;
+    setManual(true);
+    return;
+  }
+  treeCtx = { season, spirits };
+  card.hidden = false;
+  setManual(false);
+  const zhOf = n => (window.SKYZH && window.SKYZH[n]) || n;
+  list.innerHTML = spirits.map((sp, si) => {
+    const ava = sp.img ? `<img class="tree-ava" src="${escapeHtml(iconUrl(sp.img))}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.style.display='none'" />` : '';
+    return `<div class="tree-box" data-si="${si}"><div class="tree-head">${ava}<b>${escapeHtml(zhOf(sp.name))}</b></div>`
+      + treeGridHTML(sp)
+      + `<div class="tree-stat muted fs-sub" data-si="${si}"></div><div class="tree-last fs-sub" data-si="${si}" aria-live="polite"></div></div>`;
+  }).join('');
+  $('#tree-season').textContent = '· ' + zhOf(season.name) + (season.end ? `（至 ${season.end}）` : '');
+  const pass = $('#c-pass');
+  pass.checked = treeHasPass();
+  if (!treeBound) {
+    treeBound = true;
+    list.addEventListener('click', onTreeClick);
+    pass.addEventListener('change', () => { Store.set('c_pass', pass.checked); refreshTreeUI(); computeCandles(); });
+    $('#tree-clear').addEventListener('click', () => {
+      if (!treeCtx || !confirm('確定清除本季這幾位先祖的兌換樹解鎖紀錄？')) return;
+      const done = treeDoneSet();
+      treeCtx.spirits.forEach(sp => sp.items.forEach(it => done.delete(it.id)));
+      Store.set('tree_done', [...done]);
+      $$('.tree-last').forEach(e => { e.innerHTML = ''; });
+      refreshTreeUI(); computeCandles();
+    });
+  }
+  refreshTreeUI();
+}
+function onTreeClick(e) {
+  const btn = e.target && e.target.closest && e.target.closest('.tnode');
+  if (!btn || btn.disabled || !treeCtx) return;
+  const box = btn.closest('.tree-box');
+  const sp = treeCtx.spirits[+box.dataset.si];
+  const id = btn.dataset.id;
+  const before = treeDoneSet();
+  const after = treeToggle(sp, id, before);
+  Store.set('tree_done', [...after]);
+  const it = sp.items.find(x => x.id === id);
+  const on = after.has(id);
+  const changed = sp.items.filter(x => before.has(x.id) !== after.has(x.id)).length;
+  const fc = (typeof fmtCost === 'function') ? fmtCost : () => '';
+  const free = !it.cost || !Object.keys(it.cost).length;
+  box.querySelector('.tree-last').innerHTML = `${escapeHtml(it.name)}（${escapeHtml(it.type || '')}）${free ? '免費' : fc(it.cost)} → <b>${on ? '已解鎖' : '未解鎖'}</b>${changed > 1 ? `（連帶 ${changed - 1} 項）` : ''}`;
+  refreshTreeUI();
+  computeCandles();
+}
+// 就地更新 class 與統計文字（不重畫 innerHTML，圖片才不會閃）
+function refreshTreeUI() {
+  if (!treeCtx) return;
+  const done = treeDoneSet(), pass = treeHasPass();
+  $$('#tree-list .tnode').forEach(b => {
+    const on = done.has(b.dataset.id);
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    b.disabled = !!b.dataset.pass && !pass;
+  });
+  treeCtx.spirits.forEach((sp, si) => {
+    const s = treeStats([sp], done, pass);
+    const el = $(`#tree-list .tree-stat[data-si="${si}"]`);
+    if (el) el.innerHTML = `已解 ${s.done}/${s.total}　還需 ${treeCostText(s.remain)}`;
+  });
+  const all = treeStats(treeCtx.spirits, done, pass);
+  $('#tree-sum').innerHTML = `<div class="kv"><span class="k">已解鎖</span><span class="v">${all.done} / ${all.total} 項</span></div>`
+    + `<div class="kv"><span class="k">已花費</span><span class="v">${treeCostText(all.spent)}</span></div>`
+    + `<div class="kv"><span class="k">還需要</span><span class="v">${treeCostText(all.remain)}</span></div>`
+    + `<div class="progress" style="margin:6px 0 0"><i style="width:${all.total ? Math.round(all.done / all.total * 100) : 0}%"></i></div>`
+    + (pass ? '' : '<p class="note">未勾選「我有季卡」：季卡限定與終極禮物不計入。</p>');
+}
 function bindCandles() {
   const ids = ['c-season-name', 'c-season-end', 'c-have', 'c-target', 'c-perday'];
   const keys = ['season_name', 'season_end', 'c_have', 'c_target', 'c_perday'];
@@ -1242,31 +1428,34 @@ function bindCandles() {
     if (!$('#c-season-end').value) $('#c-season-end').value = cur.end;
   }
   candlesBound = true;
+  renderSeasonTrees();
   computeCandles();
 }
 function computeCandles() {
   const have = +$('#c-have').value || 0;
-  const target = +$('#c-target').value || 0;
   const perDay = +$('#c-perday').value || 0;
-  const end = $('#c-season-end').value;
   const box = $('#candle-result');
+  const tree = treeCtx ? treeStats(treeCtx.spirits, treeDoneSet(), treeHasPass()) : null;
+  // 有樹時結束日以當季資料為準（手動欄位已隱藏，裡面可能還留著上一季存的日期）
+  const end = (tree && treeCtx.season.end) || $('#c-season-end').value;
+  const target = tree ? (tree.remain.sc || 0) : (+$('#c-target').value || 0);
+  if (tree && target <= 0) { box.innerHTML = `<p class="result ok">🎉 兌換樹需要的季節蠟燭都解完了，不用再存了！</p>`; return; }
   if (!end || target <= 0) { box.innerHTML = `<p class="muted">填入「季節結束日」與「目標所需」後即可試算。</p>`; return; }
   const [y, mo, d] = end.split('-').map(Number);
   const p = skyParts(new Date());
   const diff = Math.round((Date.UTC(y, mo - 1, d) - Date.UTC(p.year, p.month - 1, p.day)) / 86400000);
   const daysLeft = Math.max(0, diff + 1); // 結束日當天仍可賺，故含結束日
-  const obtainable = have + perDay * daysLeft;
-  const need = Math.max(0, target - have);
-  const ok = obtainable >= target;
-  const perDayNeeded = daysLeft > 0 ? (need / daysLeft) : Infinity;
+  const { need, obtainable, ok, perDayNeeded } = candlePlan({ have, target, perDay, daysLeft });
   const perdayText = need <= 0 ? '已達成 ✓'
     : (daysLeft > 0 ? `${perDayNeeded.toFixed(1)} 根` : '季節已結束，無法達成');
   box.innerHTML = `
     <div class="kv"><span class="k">距離結束（含當天）</span><span class="v">${daysLeft} 天</span></div>
-    <div class="kv"><span class="k">還需要</span><span class="v">${need} 根</span></div>
+    ${tree ? `<div class="kv"><span class="k">兌換樹還需要</span><span class="v">${target} 根</span></div>
+    <div class="kv"><span class="k">扣掉現有還差</span><span class="v">${need} 根</span></div>`
+      : `<div class="kv"><span class="k">還需要</span><span class="v">${need} 根</span></div>`}
     <div class="kv"><span class="k">預計可獲得（含現有）</span><span class="v">${obtainable} 根</span></div>
     <div class="kv"><span class="k">每天至少需</span><span class="v">${perdayText}</span></div>
-    <p class="result ${ok ? 'ok' : 'bad'}" class="fs-title" style="margin-top:10px">
+    <p class="result ${ok ? 'ok' : 'bad'}" style="margin-top:10px">
       ${ok ? `✓ 來得及！預計多出 ${obtainable - target} 根。` : `✗ 進度不足，照目前每日 ${perDay} 根會差 ${target - obtainable} 根。`}
     </p>`;
 }

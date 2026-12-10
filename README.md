@@ -11,7 +11,7 @@
 | **總覽** | 每日／週重置倒數、今日碎石摘要、復刻先祖狀態、季節剩餘天數 |
 | **碎石** | 今日紅／黑石的區域、地圖、三場出現時間（Sky 時間＋你的當地時間）＋未來 7 天 |
 | **復刻先祖** | 每 14 天的到達／離開行事曆、倒數、可自行紀錄每次來的先祖 |
-| **蠟燭預算** | 依季節結束日、目標與每日產量，試算能不能集滿 |
+| **蠟燭預算** | 依季節結束日、目標與每日產量，試算能不能集滿；當季有兌換樹資料時，會畫出每位先祖的兌換樹，點物品標記已解鎖（亮起來），自動算已花費／還需要，並直接當作試算的目標（解鎖狀態存在 `tree_done`，「我有季卡」勾選存在 `c_pass`） |
 | **先祖圖鑑** | 全部 255 位先祖（名稱含繁中翻譯），可搜尋／篩選（中英皆可）；展開看每位的兌換物與花費（蠟燭/愛心/升華/季節蠟燭）；點 ☆ 標記已解鎖，含解鎖進度 |
 | **百科** | 季節時間軸、國度、**光之翼示意地圖（125 個位置，滑過看說明、點擊開教學影片）**、活動行事曆、貨幣、碎石獎勵、每日攻略 |
 | **設定** | 先祖錨點修正、資料匯出／匯入備份、清除 |
@@ -79,7 +79,7 @@ sw.js            Service Worker（HTML 網路優先、靜態 cache-first、舊�
 ```bash
 node verify.cjs        # 部署前驗證：JS 語法、資源/圖片存在、?v= 一致、影片段落對應
 node test-logic.cjs    # 核心計算回歸測試：輪換公式與錨點、行事曆、任務過濾與翻譯
-node check-health.cjs  # 外部依賴健檢：YouTube 影片可嵌入、SkyHelper API、wikia 圖床、先祖中文對照覆蓋率
+node check-health.cjs  # 外部依賴健檢：YouTube 影片可嵌入、SkyHelper API、wikia 圖床、先祖中文對照覆蓋率、築巢工坊輪換、當季先祖兌換樹資料
 node bump-version.cjs  # 自動 bump index.html 的 ?v= 版本號（改 JS/CSS 後執行，別靠記性）
 node build-skydata.cjs # 由 everything.json 重新產生 skydata.js
 node fetch-ts-wiki.cjs # 讀社群 Wiki 復刻先祖公告，已公布但資料集未收錄的寫進 ts-extra.json
@@ -89,7 +89,7 @@ node opt-images.cjs    # 壓縮 img/ 下的 WebP
 
 GitHub Actions：
 - **verify**：每次 push 自動跑 `verify.cjs` 與 `test-logic.cjs`（壞了擋下＋寄信）。前者驗「檔案與語法」，後者驗「算得對不對」—— 週期計算算錯時畫面照樣顯示、不會報錯，只有測試擋得住。
-- **health**：每週一自動跑 `check-health.cjs`（影片被刪、API 掛掉、新季節先祖缺中文名、築巢工坊輪換與 Wiki 對不上會寄信，不用等使用者回報）。
+- **health**：每週一自動跑 `check-health.cjs`（影片被刪、API 掛掉、新季節先祖缺中文名、築巢工坊輪換與 Wiki 對不上、當季先祖兌換樹資料缺漏會寄信，不用等使用者回報）。
 - **refresh-data**：每天台灣 10:00 自動重抓社群資料集（`skygame-data`）並 `build-skydata.cjs`，有變動才 bump 版本＋驗證＋自動 commit 推上線（新季節/活動/復刻先祖確認後免手動更新）。
   資料集通常在復刻先祖「到達當天」才收錄，所以同一個 job 會先跑 `fetch-ts-wiki.cjs` 讀社群 Wiki 的公告狀態：官方一公布就先寫進 `ts-extra.json`，網頁提早顯示下一位；Wiki 取不到或格式改了不會擋住資料集更新，但該次 run 會標失敗並寄信。需在 repo Settings → Actions → General → Workflow permissions 設為「Read and write permissions」才能自動 push。
 

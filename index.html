@@ -13,12 +13,12 @@
   <meta property="og:url" content="https://souptomorrow-collab.github.io/sky-companion/" />
   <meta property="og:type" content="website" />
   <link rel="canonical" href="https://souptomorrow-collab.github.io/sky-companion/" />
-  <link rel="manifest" href="manifest.json?v=1209a" />
+  <link rel="manifest" href="manifest.json?v=1210a" />
   <link rel="icon" type="image/png" href="favicon-32.png" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="光遇助手" />
-  <link rel="stylesheet" href="styles.css?v=1209a" />
+  <link rel="stylesheet" href="styles.css?v=1210a" />
 </head>
 <body>
   <div class="stars" aria-hidden="true"></div>
@@ -136,20 +136,32 @@
 
     <!-- 蠟燭預算 -->
     <section id="tab-candles" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-candles">
+      <div class="card" id="tree-card" hidden>
+        <h2>當季先祖兌換樹 <span class="muted fs-sub" id="tree-season"></span></h2>
+        <div class="card-body">
+          <div class="tree-toolbar">
+            <label class="tree-pass"><input type="checkbox" id="c-pass" /> 我有季卡</label>
+            <button type="button" class="btn small danger" id="tree-clear">清除本季紀錄</button>
+          </div>
+          <p class="note">點物品＝標記已解鎖（亮起來），下方自動算出還需要多少蠟燭，並接到下面的「來不來得及」試算。</p>
+          <div id="tree-sum"></div>
+          <div class="tree-list" id="tree-list"></div>
+        </div>
+      </div>
       <div class="card">
         <h2>季節蠟燭預算試算</h2>
         <div class="card-body">
           <div class="form">
-            <label>季節名稱
+            <label class="c-manual">季節名稱
               <input type="text" id="c-season-name" placeholder="例如：夢想季" />
             </label>
-            <label>季節結束日期
+            <label class="c-manual">季節結束日期
               <input type="date" id="c-season-end" />
             </label>
             <label>目前持有季節蠟燭
               <input type="number" id="c-have" min="0" value="0" />
             </label>
-            <label>目標所需季節蠟燭
+            <label class="c-manual" id="c-target-wrap">目標所需季節蠟燭
               <input type="number" id="c-target" min="0" value="0" />
             </label>
             <label>每日可獲得季節蠟燭
@@ -265,16 +277,16 @@
     <div class="ml-host" id="map-lightbox-host"></div>
   </div>
 
-  <script src="util.js?v=1209a"></script>
-  <script src="shards.js?v=1209a"></script>
-  <script src="skydata.js?v=1209a"></script>
-  <script src="permcandles.js?v=1209a"></script>
-  <script src="workshop.js?v=1209a"></script>
-  <script src="zh.js?v=1209a"></script>
-  <script src="app.js?v=1209a"></script>
-  <script src="skyenc.js?v=1209a"></script>
-  <script src="firebase-config.js?v=1209a"></script>
-  <script src="auth.js?v=1209a"></script>
+  <script src="util.js?v=1210a"></script>
+  <script src="shards.js?v=1210a"></script>
+  <script src="skydata.js?v=1210a"></script>
+  <script src="permcandles.js?v=1210a"></script>
+  <script src="workshop.js?v=1210a"></script>
+  <script src="zh.js?v=1210a"></script>
+  <script src="app.js?v=1210a"></script>
+  <script src="skyenc.js?v=1210a"></script>
+  <script src="firebase-config.js?v=1210a"></script>
+  <script src="auth.js?v=1210a"></script>
   <script>
     /* PWA：註冊 Service Worker（離線可用、可安裝） */
     if ('serviceWorker' in navigator) {
