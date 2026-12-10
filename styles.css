@@ -386,6 +386,8 @@ input:focus { outline: none; border-color: var(--accent); }
 .dbl-banner.on { padding: 9px 12px; background: linear-gradient(100deg, rgba(255,214,102,.22), rgba(255,170,205,.18)); border: 1px solid rgba(255,193,99,.5); color: var(--ink); }
 .dbl-row + .dbl-row { margin-top: 7px; padding-top: 7px; border-top: 1px dashed rgba(255,193,99,.5); }
 .dbl-note { margin-top: 2px; color: var(--text); line-height: 1.55; }
+.kv.has-note { border-bottom: none; padding-bottom: 0; }
+.ev-note { padding: 2px 0 6px; border-bottom: 1px dashed var(--line); font-size: var(--fs-tag); color: var(--muted); line-height: 1.6; }
 .kv .v.ev-when { white-space: nowrap; flex: 0 0 auto; } /* 活動卡的日期區間不可被左邊的長說明擠到斷行 */
 .dbl-banner > summary { list-style: none; cursor: pointer; padding: 7px 11px; color: var(--muted); background: rgba(154,166,212,.1); border: 1px solid var(--line); border-radius: 12px; }
 .dbl-banner > summary::-webkit-details-marker { display: none; }

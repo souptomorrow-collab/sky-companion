@@ -42,9 +42,9 @@ global.window.WORKSHOP_ANCHOR = globalThis.__WA;
 
 // util/shards/app 必須串成同一次 eval：分開 eval 時 const 宣告的作用域會被關在各自的 eval 內
 eval([
-  read('util.js'), read('shards.js'), read('app.js'),
-  'globalThis.__api = { workshopWeek, nextWorkshopFlip, dyeWeek, renderWorkshop, renderDye,'
-  + ' renderTsCalendar, tsArrival, tsCurrentK, dedupeQuests, qZh, isGuideRow, isBrokenRow,'
+  read('util.js'), read('shards.js'), read('app.js'), read('skyenc.js'),
+  'globalThis.__api = { nm, zhName, itemZh, itemRowHTML, dexMatch, dexState, shrineDescZh, realmZhIn, workshopWeek, nextWorkshopFlip, dyeWeek, renderWorkshop, renderDye,'
+  + ' renderTsCalendar, tsArrival, tsCurrentK, dedupeQuests, qZh, questQueryZh, isGuideRow, isBrokenRow,'
   + ' treeNeedsPass, seasonTreeSpirits, treeToggle, treeStats, candlePlan,'
   + ' DOUBLE_EVENTS, bonusEvents, bonusNote, activeBonusEvents, activeDoubleEvent, doubleEventHTML, upcomingEvents, renderEvents };',
 ].join(LF + ';' + LF));
@@ -149,8 +149,9 @@ eq(dup[0].images.length, 1, '合併後保留帶圖那筆的附件');
 // 翻譯：這些句型都是從實際來源資料踩出來的
 [
   ['Daily Quest Guide - Wave to a Friend', '向朋友揮手'],
-  ['Days of Rainbow 2022 - Admire the Rainbow in the Treasure Reef', '在藏寶礁欣賞彩虹'],
-  ['Catch the wandering lights under the sea in Treasure Reef', '在藏寶礁海底捕捉四散的光'],
+  // Treasure Reef 的遊戲官方譯名是「寶礁」（name_dusktriangle / title_dusk_triangle_01），原本自譯「藏寶礁」
+  ['Days of Rainbow 2022 - Admire the Rainbow in the Treasure Reef', '在寶礁欣賞彩虹'],
+  ['Catch the wandering lights under the sea in Treasure Reef', '在寶礁海底捕捉四散的光'],
   ['Pick up a Crab', '抱起一隻暗蟹'],
   ['Meditation Quest Guide Valley of Triumph - Ice Rink (Meditate overlooking the Frozen Lake)', '在俯瞰冰封湖的位置冥想'],
   ['Catch the wandering lights along the Lower Valley Track', '沿著霞谷下層賽道捕捉四散的光'],
@@ -296,7 +297,7 @@ eq(merged[0].note + '|' + merged[0].title, '手動甲|undefined', '同 start：�
 eq(merged.filter(e => e.start === '2030-01-10').length, 1, '  取代而不是並存');
 eq(merged[1].treasure, 8, '自動資料 kinds 含 treasure → treasure 為 8');
 eq(merged[2].treasure, undefined, '  沒有 treasure 的場次不帶 treasure');
-eq(merged[1].note, '雙倍季節蠟燭🌙（每日任務國度 8 束，平常 4）＋雙倍尋寶蠟燭🕯️（8 根，平常 4）＋雙倍愛心❤️（好友互送的愛心加倍；活動開始前送出的不算）', 'note：season＋treasure＋heart 用「＋」串接');
+eq(merged[1].note, '雙倍季節蠟燭🌙（每日任務國度 8 束，平常 4）＋雙倍寶藏蠟燭🕯️（8 根，平常 4）＋雙倍愛心❤️（好友互送的愛心加倍；活動開始前送出的不算）', 'note：season＋treasure＋heart 用「＋」串接');
 eq(merged[2].note, '染料加成🎨（綠、白色染料掉落增加）', 'note：染料顏色用中文');
 eq(merged[5].note, '染料加成🎨（染料掉落增加）', 'note：沒有 dyes 時的通用寫法');
 eq(api.bonusNote(['heart'], []), '雙倍愛心❤️（好友互送的愛心加倍；活動開始前送出的不算）', 'note：只有 heart');
@@ -338,6 +339,74 @@ eq(boxes['#ov-events .card-body'].innerHTML.indexOf('染料加成🎨（綠、�
 SDATA.bonusEvents = saveBonus; SDATA.events = saveEvents;
 api.DOUBLE_EVENTS.splice(0, api.DOUBLE_EVENTS.length, ...saveManual);
 if (saveZh === undefined) delete SZH['Days of Giving']; else SZH['Days of Giving'] = saveZh;
+
+/* ---------- 8. 名稱顯示：中文為主，英文放 title ---------- */
+console.log('[8] 名稱顯示（中文為主）');
+const strip = h => h.replace(/<[^>]*>/g, '');
+SZH['Fake Spirit'] = '假先祖'; SZH['Fake Cape'] = '假斗篷';
+eq(api.nm('Fake Spirit'), '<span class="zh" title="Fake Spirit">假先祖</span>', 'nm：有中文 → 只出中文，英文放 title');
+eq(strip(api.nm('Fake Spirit')), '假先祖', '  去掉標籤後看不到英文');
+eq(api.nm('No <Such> Name'), 'No &lt;Such&gt; Name', 'nm：查不到中文 → 輸出（已跳脫的）英文');
+eq(api.nm(null), '', 'nm(null) → 空字串');
+eq(api.itemZh('Fake Cape'), '假斗篷', 'itemZh：有中文用中文');
+eq(api.itemZh('Unknown Item'), 'Unknown Item', 'itemZh：查不到退回英文');
+eq(api.zhName('Fake Spirit'), '假先祖', 'zhName：有中文');
+eq(api.zhName('Nope', '備用'), '備用', 'zhName：查不到用 fb');
+const row = api.itemRowHTML({ name: 'Fake Cape', type: '斗篷', cost: { c: 1 } });
+eq(strip(row).indexOf('Fake Cape'), -1, 'itemRowHTML：畫面文字沒有英文名');
+eq(row.indexOf('title="Fake Cape"') >= 0, true, '  英文名在 title');
+eq(strip(api.itemRowHTML({ name: 'Unknown Item', type: '斗篷', cost: {} })).indexOf('Unknown Item') >= 0, true, '  查不到中文才顯示英文');
+// 先祖圖鑑搜尋：先祖英中文名、季節、物品英中文名都要能搜到
+const fakeSp = { name: 'Fake Spirit', season: 'Fake Season', realm: '', type: 'Season', items: [{ name: 'Fake Cape' }] };
+const dm = q => { api.dexState.q = q; api.dexState.filter = 'all'; return api.dexMatch(fakeSp); };
+eq([dm('fake spirit'), dm('假先祖'), dm('fake cape'), dm('假斗篷'), dm('fake season')].join(','), 'true,true,true,true,true', 'dexMatch：英文名／中文名／物品中英文／季節都搜得到');
+eq(dm('zzz-nothing'), false, '  不相干的字串不命中');
+api.dexState.q = '';
+// 祭壇說明翻成中文；查不到整句保留英文
+eq(api.shrineDescZh('At the Butterfly Fields.').indexOf('在') === 0 && !/[A-Za-z]/.test(api.shrineDescZh('At the Butterfly Fields.')), true, 'shrineDescZh：已知句翻成中文');
+eq(api.shrineDescZh('Some brand new sentence.'), 'Some brand new sentence.', '  不認得的句子保留英文');
+// qZh 優先採用官方任務名（用假函式注入，不依賴真實資料）
+const savedQ = global.window.questOfficialZh;
+global.window.questOfficialZh = t => (t === 'Fake Quest Title' ? '假任務名' : '');
+eq(api.qZh('Fake Quest Title'), '假任務名', 'qZh：questOfficialZh 有回傳就用它');
+eq(api.qZh('Fake Quest Title - video guide'), '假任務名', '  原字串查不到時，用剝掉影片後綴的字串再試');
+eq(api.qZh('Pick up a Crab'), '抱起一隻暗蟹', '  官方查不到（空字串）→ 走樣板翻譯');
+global.window.questOfficialZh = () => { throw new Error('boom'); };
+eq(api.qZh('Pick up a Crab'), '抱起一隻暗蟹', '  questOfficialZh 丟錯也不影響樣板翻譯');
+delete global.window.questOfficialZh;
+eq(api.qZh('Pick up a Crab'), '抱起一隻暗蟹', '  沒有 questOfficialZh（quests-zh.js 未載入）→ 照常翻譯');
+if (savedQ !== undefined) global.window.questOfficialZh = savedQ;
+delete SZH['Fake Spirit']; delete SZH['Fake Cape'];
+
+// qZh 最後一道清理：官方查不到、樣板翻不乾淨時不准留英文碎片（2026-12 曾顯示「在Boneyard - Seek out …會合」）
+const savedQ2 = global.window.questOfficialZh;
+delete global.window.questOfficialZh;
+SZH['Zqx Pioneer'] = '假拓荒者';
+global.window.SKYDATA.spirits.push({ name: 'Zqx Pioneer', items: [] });
+const tidy1 = api.qZh('Meet up with Zqx Pioneer in Zqx Yard - Seek out Zqx Lumberjack');
+eq(/[A-Za-z]{3,}/.test(tidy1), false, 'qZh 清理：句中有查不到的名稱 → 不留連續英文（得到 ' + tidy1 + '）');
+eq(tidy1, '會合', '  改用「任務種類」通用說法（偵測不到地點時只有種類）');
+eq(api.qZh('Zqx Frobnicate the Wobbler'), '今日任務（名稱待對照）', '  種類也偵測不到 →「今日任務（名稱待對照）」');
+eq(api.qZh('Bow to Zqx Pioneer'), '向假拓荒者鞠躬', '  已知先祖英文名換成中文後就沒有殘留 → 保留樣板結果');
+eq(api.qZh('Catch the wandering lights near Zqx Ruins in Hidden Forest'), '抓光（雨林）', '  殘留英文時帶上偵測到的國度');
+eq(api.questQueryZh('Zqx Frobnicate the Wobbler', '').indexOf('名稱待對照'), -1, '  通用說法不拿去當 YouTube 搜尋詞');
+global.window.SKYDATA.spirits.pop(); delete SZH['Zqx Pioneer'];
+
+// quests-zh.js 的官方任務比對（直接 require 產品檔，測固定案例；資料來自遊戲語言檔）
+const qoz = require('./quests-zh.js');
+const qx = t => qoz.explain(t);
+eq(qx('Pick up a Crab').layer + '|' + qx('Pick up a Crab').zh, 'exact|抱起一隻暗蟹', 'questOfficialZh：精確');
+eq(qx('Fly with many butterflies in the Butterfly Fields').layer, 'loose', '  放寬（多一個 the）');
+eq(qx("Seek out Hide'n'Seek Pioneer in Boneyard").zh, '在埋骨之地找到躲貓貓拓荒者', '  帶變數句型：變數用官方名代入');
+eq(qx('Meet up with Nobody Special in Boneyard').zh, '', '  句型變數查不到官方名 → 整句不採用');
+eq(qx("Meet up with Hide'n'Seek Pioneer in Boneyard - Seek out Apologetic Lumberjack").zh, '與躲貓貓拓荒者在埋骨之地見面（尋找歉意伐木工）', '  「 - 」分段各自對到 → 組合');
+eq(qx('🌸 Days of Bloom 2021 - Admire Sapling Quest - Hidden Forest').zh, '欣賞一下雨林小樹苗', '  關鍵詞：剝掉 emoji／活動前綴／Quest 後只剩一句符合');
+eq(qx('Days of Rainbow 2021 - Daily Quest, Rainbow Location - Hidden Forest').zh, '找到雨林的彩虹蠟燭', '  關鍵詞：rainbow＋hidden forest 只有一句');
+eq(qx('Admire Sapling Quest').zh, '', '  關鍵詞：五個國度都有樹苗（多句符合）→ 不採用');
+eq(qx('Daily Quest - Hidden Forest').zh, '', '  關鍵詞：只剩地名 → 不採用');
+eq(qx('Ride a Manta in Daylight Prairie').zh, '', '  官方沒有的任務句 → 回傳空字串');
+delete global.window.questOfficialZh;
+if (savedQ2 !== undefined) global.window.questOfficialZh = savedQ2;
 
 console.log('');
 console.log('結果：' + (fails ? '✗ ' + fails + ' 項失敗（通過 ' + passes + '）' : '✓ 全部通過（' + passes + ' 項）'));

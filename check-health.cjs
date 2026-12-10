@@ -48,10 +48,10 @@ function getBody(url) {
   eval(fs.readFileSync('skyenc.js', 'utf8') + ';globalThis.__h = { WL_REALM_VIDEO, WL_SEG_VIDEO, LAYER_VIDEO };');
   const { WL_REALM_VIDEO, WL_SEG_VIDEO, LAYER_VIDEO } = globalThis.__h;
   const vids = new Map(); // id → 說明
-  Object.entries(WL_REALM_VIDEO).forEach(([k, id]) => { if (!WL_SEG_VIDEO[k]) vids.set(id, '光之翼整支:' + k); });
+  Object.entries(WL_REALM_VIDEO).forEach(([k, id]) => { if (!WL_SEG_VIDEO[k]) vids.set(id, '翼之光整支:' + k); });
   Object.entries(WL_SEG_VIDEO).forEach(([k, v]) => {
-    vids.set(v.id, '光之翼分區:' + k);
-    v.segs.forEach(s => { if (s[2]) vids.set(s[2], '光之翼分區(換片):' + k + ':' + s[0]); });
+    vids.set(v.id, '翼之光分區:' + k);
+    v.segs.forEach(s => { if (s[2]) vids.set(s[2], '翼之光分區(換片):' + k + ':' + s[0]); });
   });
   Object.entries(LAYER_VIDEO).forEach(([k, v]) => vids.set(v.id, '圖層教學:' + k));
   // app.js 的每日任務精選影片。QUEST_VIDEO 是純資料字面值，用切片取出即可，

@@ -4,15 +4,17 @@
  */
 
 const SD = (typeof window !== 'undefined' && window.SKYDATA) || { spirits: [], seasons: [], realms: [], events: [], travelingSpirits: [], currencies: [], shards: {}, daily: {}, wingedLights: [], realmShapes: [] };
-// 名稱顯示：優先用 app.js 的 nm()（英文+中文括號），無則退回 escapeHtml
+// 名稱顯示：優先用 app.js 的 nm()（只出中文，英文放 title），無則退回 escapeHtml
 function NM(x) { return (typeof nm === 'function') ? nm(x) : escapeHtml(x == null ? '' : x); }
 function zhOf(name) { return (typeof window !== 'undefined' && window.SKYZH && window.SKYZH[name]) || ''; }
+// 純文字名稱：有官方中文用中文，否則英文原名（給 alt／燈箱圖說用）
+function zhOrEn(name) { return zhOf(name) || (name == null ? '' : name); }
 function IMGT(url, cap, cls) { return (typeof imgThumb === 'function') ? imgThumb(url, cap, cls) : ''; }
-// 光之翼收集追蹤（存 localStorage 'sky_wl'；帳號登入後會一起雲端同步）
+// 翼之光收集追蹤（存 localStorage 'sky_wl'；帳號登入後會一起雲端同步）
 let wlOnlyTodo = (typeof Store !== 'undefined') ? Store.get('map_todo', false) : false;
 // 地圖圖層開關（記住上次選擇，存 localStorage）
 const _ls = (k, d) => (typeof Store !== 'undefined') ? Store.get(k, d) : d;
-let showWL = _ls('map_wl', true);             // 光之翼
+let showWL = _ls('map_wl', true);             // 翼之光
 let showShrines = _ls('map_shrine', false);   // 祭壇（67 個，預設關，要看再開）
 let showWax = _ls('map_wax', true);           // 饅頭/海膽 定時蠟燭點
 let showBoundary = _ls('map_boundary', true); // 國度框線 + 標籤 + 旅程連線
@@ -22,9 +24,10 @@ function wlGot() { return Store.get('wl', {}); }
 function wlToggle(order) { const g = wlGot(); if (g[order]) delete g[order]; else g[order] = 1; Store.set('wl', g); }
 
 // 通用收集追蹤（祭壇/永久蠟燭/先祖等可收集圖層）：依國度分組 + 打勾進度，存 Store
-const REALM_ORDER_ZH = ['晨島', '雲野', '雨林', '霞谷', '暮土', '禁閣', '鳥族村', '伊甸之眼', '星海', '其他'];
+// 注意：這裡的國度中文名同時是查表 key，必須與 zh.js 的官方名、build-skydata.cjs 的 FOLDER_ZH 一致
+const REALM_ORDER_ZH = ['晨島', '雲野', '雨林', '霞谷', '暮土', '禁閣', '雲巢', '暴風眼', '遇境', '上古記憶', '其他'];
 // 國度中文→英文（給 YouTube 教學搜尋用）
-const REALM_EN = { '晨島': 'Isle of Dawn', '雲野': 'Daylight Prairie', '雨林': 'Hidden Forest', '霞谷': 'Valley of Triumph', '暮土': 'Golden Wasteland', '禁閣': 'Vault of Knowledge', '鳥族村': 'Aviary Village', '伊甸之眼': 'Eye of Eden', '星海': 'Starlight Desert' };
+const REALM_EN = { '晨島': 'Isle of Dawn', '雲野': 'Daylight Prairie', '雨林': 'Hidden Forest', '霞谷': 'Valley of Triumph', '暮土': 'Golden Wasteland', '禁閣': 'Vault of Knowledge', '雲巢': 'Aviary Village', '暴風眼': 'Eye of Eden', '遇境': 'Home', '上古記憶': 'Shard Memories' };
 // 收集教學影片連結：點開到 YouTube 看該國度該類別的教學（線上看免下載）。stopPropagation 避免連動收合
 function ytSearchLink(realmZh, cat, label) {
   const q = 'Sky Children of the Light ' + (REALM_EN[realmZh] || realmZh) + ' ' + cat;
@@ -32,49 +35,49 @@ function ytSearchLink(realmZh, cat, label) {
 }
 // 各圖層的內嵌教學影片（YouTube，點開直接看免下載）。影片 id 經 oEmbed 驗證可嵌入
 const LAYER_VIDEO = {
-  shrine: { id: 'Oyf2dRoTSFY', title: '全地圖神壇＋光之翼位置教學' },
+  shrine: { id: 'Oyf2dRoTSFY', title: '全地圖神壇＋翼之光位置教學' },
   spirit: { id: 'AZu48m9VVqM', title: '先祖位置與回憶教學（含季節）' }
 };
-// 光之翼：每個國度各一支「專屬」教學影片（PlayParadigm 播放清單，已逐支驗證可嵌入）。
-// 比單支大影片貼題——展開哪個國度就嵌入那個國度的影片，只講該國度的光之翼。
+// 翼之光：每個國度各一支「專屬」教學影片（PlayParadigm 播放清單，已逐支驗證可嵌入）。
+// 比單支大影片貼題——展開哪個國度就嵌入那個國度的影片，只講該國度的翼之光。
 const WL_REALM_VIDEO = {
   '晨島': 'IQ9JDyJXZp8', '雲野': '8V8Vlw_4lJo', '雨林': 'SvNWyNdmmDI', '霞谷': 'h6YC3lr7-d8',
-  '暮土': 'u9sa8HeAPLo', '禁閣': 'ssIzCcdY1cc', '伊甸之眼': 'syx-uSIeCa8'
+  '暮土': 'u9sa8HeAPLo', '禁閣': 'ssIzCcdY1cc', '暴風眼': 'syx-uSIeCa8'
 };
-// 光之翼「逐顆跳段」：這 5 個國度改用「逐區域章節」教學影片（同一頻道系列，描述附時間軸，
-// 皆經 oEmbed 驗證可嵌入）。每顆光之翼用描述裡的區域關鍵字對應到影片秒數，
-// 點清單該顆的 ▶ 直接跳到講那一區的段落（晨島/伊甸無章節影片，維持整支國度影片）。
+// 翼之光「逐顆跳段」：這 5 個國度改用「逐區域章節」教學影片（同一頻道系列，描述附時間軸，
+// 皆經 oEmbed 驗證可嵌入）。每顆翼之光用描述裡的區域關鍵字對應到影片秒數，
+// 點清單該顆的 ▶ 直接跳到講那一區的段落（晨島/暴風眼無章節影片，維持整支國度影片）。
 // chapters:[章節名, 秒]（影片下方的跳章節 chips）；segs:[關鍵字, 秒, 換影片id?]（逐顆對應，
 // 由上往下first-match，順序刻意安排避免誤配，如「地下洞窟…風行道隧道上方」要先配地下洞窟）。
 const WL_SEG_VIDEO = {
   '雲野': {
     id: 'zr1CWbMkirI',
-    chapters: [['蝴蝶平原', 50], ['雲野洞穴', 109], ['村落浮島', 158], ['八人謎題', 276], ['雲野神廟', 373], ['鳥巢', 446], ['聖島群', 486]],
-    segs: [['雲頂', 0, 'MIxrWO3ysks'], ['蝴蝶平原', 50], ['雲野洞穴', 109], ['村落', 158], ['八人謎題', 276], ['神廟', 373], ['鳥巢', 446], ['聖島', 486], ['社交大廳', 0]]
+    chapters: [['蝴蝶原野', 50], ['雲野洞穴', 109], ['村落浮島', 158], ['八人謎題', 276], ['雲野神廟', 373], ['鳥巢', 446], ['聖域群島', 486]],
+    segs: [['雲野峻嶺', 0, 'MIxrWO3ysks'], ['蝴蝶原野', 50], ['雲野洞穴', 109], ['村落', 158], ['八人謎題', 276], ['神廟', 373], ['鳥巢', 446], ['聖域群島', 486], ['社交大廳', 0]]
   },
   '雨林': {
     id: 'eXgEtnFnS_g',
-    chapters: [['樹屋', 50], ['雨林空地', 150], ['溪流區', 218], ['高處空地', 320], ['地下洞窟', 419], ['骸骨區', 663], ['雨林神廟', 811]],
-    segs: [['地下洞窟', 419], ['風行道', 0, 'rNrMI8haYKk'], ['主島', 0, 'rNrMI8haYKk'], ['溪流', 218], ['高處空地', 320], ['樹屋', 50], ['空地', 150], ['雨區', 150], ['骸骨', 663], ['樹隧道', 663], ['斷橋', 663], ['終點', 811], ['神廟', 811]]
+    chapters: [['大樹屋', 50], ['雨林空地', 150], ['雨林小溪', 218], ['樹林高處', 320], ['地下洞窟', 419], ['埋骨之地', 663], ['雨林神廟', 811]],
+    segs: [['地下洞窟', 419], ['風之大道', 0, 'rNrMI8haYKk'], ['主島', 0, 'rNrMI8haYKk'], ['雨林小溪', 218], ['樹林高處', 320], ['樹屋', 50], ['空地', 150], ['雨區', 150], ['埋骨之地', 663], ['樹隧道', 663], ['斷橋', 663], ['終點', 811], ['神廟', 811]]
   },
   '霞谷': {
     id: 'Ylhdm02UDhs',
-    chapters: [['溜冰場', 0], ['城堡', 127], ['飛行賽道', 212], ['競技場', 445], ['霞谷神廟', 565], ['夢想村', 647], ['村莊劇院', 720], ['隱士谷', 976], ['滑行賽道', 1089]],
-    segs: [['飛行賽道', 212], ['滑行賽道', 1089], ['溜冰場', 0], ['城堡', 127], ['競技場', 445], ['賽道', 445], ['神廟', 565], ['夢想村', 647], ['隱士', 976], ['劇院', 720]]
+    chapters: [['溜冰場', 0], ['霞谷城堡', 127], ['飛行賽道', 212], ['競技場', 445], ['霞谷神廟', 565], ['圓夢村', 647], ['鄉村劇院', 720], ['隱士山谷', 976], ['滑行賽道', 1089]],
+    segs: [['飛行賽道', 212], ['滑行賽道', 1089], ['溜冰場', 0], ['城堡', 127], ['競技場', 445], ['賽道', 445], ['神廟', 565], ['圓夢村', 647], ['隱士', 976], ['劇院', 720]]
   },
   '暮土': {
     id: 'ONHZ7DtHr4k',
-    chapters: [['寶藏礁', 0], ['外城', 280], ['被遺忘方舟', 410], ['磷蝦區', 606], ['螃蟹平原', 681], ['墓地', 776], ['戰場', 851], ['暮土神廟', 949]],
-    segs: [['磷蝦區', 606], ['螃蟹平原', 681], ['戰場', 851], ['神廟', 949], ['方舟', 410], ['寶藏礁', 0], ['外城', 280], ['墓土', 776], ['肋骨', 776]]
+    chapters: [['寶礁', 0], ['堡壘邊陲', 280], ['失落方舟', 410], ['冥龍區', 606], ['暗蟹沙原', 681], ['暮土墓園', 776], ['戰場', 851], ['暮土神廟', 949]],
+    segs: [['冥龍區', 606], ['暗蟹沙原', 681], ['戰場', 851], ['神廟', 949], ['方舟', 410], ['寶礁', 0], ['堡壘邊陲', 280], ['暮土墓園', 776], ['肋骨', 776]]
   },
   '禁閣': {
     id: 'ctUwsoamJyk',
-    chapters: [['書庫', 50], ['開場/社交', 220], ['星光沙漠', 255], ['新月綠洲', 500], ['庇護所', 749], ['三樓', 940], ['四樓', 993], ['五樓', 1150], ['神廟(頂峰)', 1227]],
-    segs: [['星光沙漠', 255], ['新月綠洲', 500], ['月牙綠洲', 500], ['書庫', 50], ['庇護所', 749], ['三樓', 940], ['四樓', 993], ['五樓', 1150], ['神廟', 1227], ['開場', 220]]
+    chapters: [['書庫', 50], ['開場/社交', 220], ['星漠', 255], ['新月綠洲', 500], ['知識庫避難所', 749], ['三樓', 940], ['四樓', 993], ['五樓', 1150], ['神廟(頂峰)', 1227]],
+    segs: [['星漠', 255], ['新月綠洲', 500], ['書庫', 50], ['避難所', 749], ['三樓', 940], ['四樓', 993], ['五樓', 1150], ['神廟', 1227], ['開場', 220]]
   }
 };
 function wlFmtSec(t) { return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); }
-// 找這顆光之翼對應的影片段落（first-match）；嚕嚕米山谷等新區域不在影片裡→回 null（不顯示 ▶）
+// 找這顆翼之光對應的影片段落（first-match）；姆明谷等新區域不在影片裡→回 null（不顯示 ▶）
 function wlSegOf(rk, desc) {
   const v = WL_SEG_VIDEO[rk];
   if (!v || !desc) return null;
@@ -126,17 +129,17 @@ function bindCollChecks(root) {
 }
 
 const COST_LABEL = {
-  c: ['🕯️', '蠟燭'], h: ['❤️', '愛心'], ac: ['✨', '升華蠟燭'],
+  c: ['🕯️', '蠟燭'], h: ['❤️', '愛心'], ac: ['✨', '昇華燭'],
   sc: ['🌙', '季節蠟燭'], sh: ['💗', '季節愛心'], ec: ['🎟️', '活動幣'],
 };
 function fmtCost(cost) {
   const parts = Object.keys(cost || {}).map(k => `${(COST_LABEL[k] || ['', k])[0]}${cost[k]}`);
-  return parts.length ? parts.join(' ') : '<span class="muted" title="無花費資料：多為樹起點/光翼免費，少數為資料缺漏">—</span>';
+  return parts.length ? parts.join(' ') : '<span class="muted" title="無花費資料：多為樹起點/翼之光免費，少數為資料缺漏">—</span>';
 }
 // 花費圖示說明（由 COST_LABEL 自動產生，永遠同步）
 function costLegendHTML() {
   const items = Object.keys(COST_LABEL).map(k => `${COST_LABEL[k][0]} ${COST_LABEL[k][1]}`).join('　');
-  return `<p class="cost-legend">花費圖示：${items}　·　<b>—</b>＝無花費資料（多為樹起點／光翼免費，少數為資料缺漏）</p>`;
+  return `<p class="cost-legend">花費圖示：${items}　·　<b>—</b>＝無花費資料（多為樹起點／翼之光免費，少數為資料缺漏）</p>`;
 }
 function fmtTotals(t) {
   const parts = Object.keys(t || {}).map(k => `${(COST_LABEL[k] || ['', k])[0]}${t[k]}`);
@@ -158,30 +161,42 @@ function spiritBucket(sp) {
   if (sp.type === 'Regular') return 'regular';
   return 'event'; // Event / Special / 其他
 }
+// 搜尋用的索引字串（小寫）：先祖／季節／國度的英文與中文名，加上每件兌換物的英文與中文名。逐位先祖快取。
+const _dexHay = new Map();
+function dexHay(sp) {
+  let h = _dexHay.get(sp.name);
+  if (h == null) {
+    const parts = [sp.name, sp.season || '', sp.realm || '', zhOf(sp.name), zhOf(sp.season), zhOf(sp.realm)];
+    (sp.items || []).forEach(it => { parts.push(it.name || '', zhOf(it.name)); });
+    h = parts.join(' ').toLowerCase();
+    _dexHay.set(sp.name, h);
+  }
+  return h;
+}
 function dexMatch(sp) {
   const f = dexState.filter;
   if (f === 'uncollected' && dexCollected()[sp.name]) return false;
   if ((f === 'season' || f === 'regular' || f === 'event') && spiritBucket(sp) !== f) return false;
   if (dexState.q) {
     const q = dexState.q.toLowerCase();
-    const hay = (sp.name + ' ' + (sp.season || '') + ' ' + (sp.realm || '') + ' ' + zhOf(sp.name) + ' ' + zhOf(sp.season)).toLowerCase();
-    if (!hay.includes(q)) return false;
+    if (!dexHay(sp).includes(q)) return false;
   }
   return true;
 }
+const SPIRIT_TYPE_ZH = { Event: '活動', Special: '特殊', Elder: '長老', Guide: '嚮導', Season: '季節', Regular: '常駐' };
 function spiritBadges(sp) {
   if (sp.type === 'Season' && sp.season) return `<span class="badge season-b">${NM(sp.season)}</span>`;
   if (sp.type === 'Regular') return `<span class="badge none">常駐${sp.realm ? ' · ' + escapeHtml(sp.realm) : ''}</span>`;
-  return `<span class="badge event-b">${escapeHtml(sp.type)}</span>`;
+  return `<span class="badge event-b">${escapeHtml(SPIRIT_TYPE_ZH[sp.type] || sp.type)}</span>`;
 }
 function spiritBody(sp) {
   const itemsHtml = sp.items.length
-    ? costLegendHTML() + '<div class="dex-items">' + sp.items.map(it => (typeof itemRowHTML === 'function') ? itemRowHTML(it) : `<div class="dex-item"><span>${escapeHtml(it.name)}</span><span class="cost">${fmtCost(it.cost)}</span></div>`).join('') + '</div>'
+    ? costLegendHTML() + '<div class="dex-items">' + sp.items.map(it => (typeof itemRowHTML === 'function') ? itemRowHTML(it) : `<div class="dex-item"><span>${escapeHtml(zhOrEn(it.name))}</span><span class="cost">${fmtCost(it.cost)}</span></div>`).join('') + '</div>'
     : '<p class="note">（無兌換資料）</p>';
   const traveled = sp.traveled && sp.traveled.length
     ? `<p class="note">復刻 ${sp.traveled.length} 次：${sp.traveled.slice(-3).join('、')}${sp.traveled.length > 3 ? ' …' : ''}</p>` : '';
   const wiki = sp.wiki ? `<a class="wiki-link" href="${sp.wiki}" target="_blank" rel="noopener">Wiki ↗</a>` : '';
-  const portrait = sp.img ? `<div class="sp-portrait-wrap">${IMGT(sp.img, sp.name, 'sp-portrait')}</div>` : '';
+  const portrait = sp.img ? `<div class="sp-portrait-wrap">${IMGT(sp.img, zhOrEn(sp.name), 'sp-portrait')}</div>` : '';
   // 確切地點：國度 · 區域 + 該地點實景照片 + 可放大世界地圖紅點
   let locHtml = '';
   if (sp.loc && sp.loc.pos) {
@@ -226,7 +241,7 @@ function renderDex() {
   const chips = [['all', '全部'], ['season', '季節'], ['regular', '常駐'], ['event', '活動/其他'], ['uncollected', '未解鎖']];
   root.innerHTML = `
     <div class="dex-head">
-      <input type="text" id="dex-q" placeholder="搜尋先祖 / 季節 / 國度…" aria-label="搜尋先祖" value="${escapeHtml(dexState.q)}" />
+      <input type="text" id="dex-q" placeholder="搜尋先祖 / 季節 / 國度 / 物品（中英文皆可）…" aria-label="搜尋先祖" value="${escapeHtml(dexState.q)}" />
       <div class="chips">${chips.map(c => `<button class="chip ${dexState.filter === c[0] ? 'on' : ''}" data-filter="${c[0]}">${c[1]}</button>`).join('')}</div>
       <p class="note">已解鎖 <b id="dex-got">${got}</b>/${total}　·　顯示 <b id="dex-shown">${list.length}</b> 位</p>
     </div>
@@ -280,7 +295,7 @@ function todayISO() {
 }
 function wikiSeasons() {
   return SD.seasons.map(s => `<details class="wiki-card">
-    <summary>${s.icon ? IMGT(s.icon, s.name, 'season-icon') : ''}<b>${NM(s.name)}</b> <span class="muted">${s.start || ''} ~ ${s.end || ''}</span> <span class="badge none">${s.spirits.length} 位</span></summary>
+    <summary>${s.icon ? IMGT(s.icon, zhOrEn(s.name), 'season-icon') : ''}<b>${NM(s.name)}</b> <span class="muted">${s.start || ''} ~ ${s.end || ''}</span> <span class="badge none">${s.spirits.length} 位</span></summary>
     <div class="sp-body">${s.spirits.map(n => `<span class="pill">${NM(n)}</span>`).join(' ') || '<span class="muted">—</span>'}
       ${s.wiki ? `<div><a class="wiki-link" href="${s.wiki}" target="_blank" rel="noopener">Wiki ↗</a></div>` : ''}</div>
   </details>`).join('');
@@ -296,7 +311,7 @@ function wikiRealms() {
       return `<span class="pill">${NM(a)}</span>`;
     }).join(' ');
     return `<div class="wiki-card open">
-      <div class="wc-head"><b>${NM(r.name)}</b> ${r.wingedLight ? `<span class="badge none">✦ 光之翼 ${r.wingedLight}</span>` : ''}</div>
+      <div class="wc-head"><b>${NM(r.name)}</b> ${r.wingedLight ? `<span class="badge none">✦ 翼之光 ${r.wingedLight}</span>` : ''}</div>
       <div class="sp-body">${r.img ? `<div class="realm-photo-wrap">${IMGT(r.img, rz, 'realm-photo')}</div>` : ''}
         ${hasLoc ? '<p class="note" style="margin:4px 0">點有 📍 的區域名，看它的實景照片＋在世界地圖上的確切位置（可放大）：</p>' : ''}${pills}
         ${r.wiki ? `<div><a class="wiki-link" href="${r.wiki}" target="_blank" rel="noopener">Wiki ↗</a></div>` : ''}</div>
@@ -314,7 +329,7 @@ function wikiEvents() {
     }).join('');
     return `<details class="wiki-card"${next ? ' open' : ''}>
       <summary><b>${NM(e.name)}</b> ${e.recurring ? '<span class="badge season-b">每年</span>' : ''}</summary>
-      <div class="sp-body">${e.img ? `<div class="realm-photo-wrap">${IMGT(e.img, e.name, 'realm-photo')}</div>` : ''}${lines || '<span class="muted">—</span>'}
+      <div class="sp-body">${e.img ? `<div class="realm-photo-wrap">${IMGT(e.img, zhOrEn(e.name), 'realm-photo')}</div>` : ''}${lines || '<span class="muted">—</span>'}
         ${e.wiki ? `<div><a class="wiki-link" href="${e.wiki}" target="_blank" rel="noopener">Wiki ↗</a></div>` : ''}</div>
     </details>`;
   }).join('');
@@ -334,7 +349,7 @@ function wikiCandleMaps() {
 }
 function wikiCurrencies() {
   return SD.currencies.map(c => `<div class="wiki-card open">
-    <div class="wc-head"><b>${escapeHtml(c.name)}</b> <span class="muted">${escapeHtml(c.en || '')}</span></div>
+    <div class="wc-head"><b title="${escapeHtml(c.en || '')}">${escapeHtml(c.name)}</b></div>
     <div class="sp-body">
       <div class="kv"><span class="k">取得</span><span class="v">${escapeHtml(c.earn)}</span></div>
       <div class="kv"><span class="k">上限</span><span class="v">${escapeHtml(c.cap)}</span></div>
@@ -355,9 +370,36 @@ function wikiShards() {
 function wikiDaily() {
   const d = SD.daily;
   const block = (title, text) => `<div class="wiki-card open"><div class="wc-head"><b>${title}</b></div><div class="sp-body"><p style="white-space:pre-line">${escapeHtml(text || '')}</p></div></div>`;
-  return block('每日蠟燭', d.candles) + block('每日任務', d.quests) + block('季節蠟燭最大化', d.seasonCandles) + block('伊甸之眼（升華蠟燭）', d.eden);
+  return block('每日蠟燭', d.candles) + block('每日任務', d.quests) + block('季節蠟燭最大化', d.seasonCandles) + block('暴風眼（昇華燭）', d.eden);
 }
-// 光之翼示意地圖（國度輪廓 + 亮點，滑過看說明、點擊開影片）
+// 祭壇（地圖神像）位置說明：資料集是英文句子，這裡轉成中文。地名用 {英文名|備用中文}，顯示時先查 zh.js 的官方名，
+// 查不到才用備用寫法；整句不在表內就原樣顯示英文。
+const SHRINE_DESC_ZH = {
+  'At the Prairie Social Space.': '在{Prairie Social Space|雲野社交空間}。',
+  'In front of the Prairie Cave.': '在{Prairie Cave|雲野山洞}前。',
+  'At the Butterfly Fields.': '在{Butterfly Fields|蝴蝶原野}。',
+  'On the left island of the Village Islands.': '在{Village Islands|村落浮島}的左側島上。',
+  'At the side of the Koi Pond.': '在{Koi Pond|錦鯉池}旁。',
+  'At the top of the 8-Player Puzzle.': '在{8-Player Puzzle|八人謎題}的頂端。',
+  "At the Bird's Nest.": '在{Bird Nest|浮石鳥巢}。',
+  'Next to the Sanctuary Guide on Sanctuary Island.': '在{Sanctuary Island|聖域群島}上的{Sanctuary Guide|聖島嚮導}旁。',
+  'Next to the Moments Guide in Prairie Peaks.': '在{Prairie Peaks|雲野峻嶺}的{Moments Guide|拾光嚮導}旁。',
+  'Before the Passage Rock, near the winged light.': '在{Passage Rock|夜行石}前，翼之光附近。',
+  'On top of the Passage Rock.': '在{Passage Rock|夜行石}上方。',
+  'In front of the Temple of the Isle.': '在{Temple of the Isle|晨島神廟}前。',
+  'On top of the Dawn Overlook.': '在{Dawn Overlook|晨島眺望點}頂端。',
+  'In the main room of the Cave of Prophecies.': '在{Cave of Prophecies|預言山谷}的主室。',
+  'In the Water Trial.': '在{Trial of Water|水之試煉}中。',
+  'In the Earth Trial.': '在{Trial of Earth|土之試煉}中。',
+  'In the Air Trial.': '在{Trial of Air|風之試煉}中。',
+  'In the Fire Trial.': '在{Trial of Fire|火之試煉}中。',
+};
+function shrineDescZh(d) {
+  const t = SHRINE_DESC_ZH[d];
+  if (!t) return d || '';
+  return t.replace(/\{([^|}]+)\|([^}]*)\}/g, (_, en, fb) => zhOf(en) || fb);
+}
+// 翼之光示意地圖（國度輪廓 + 亮點，滑過看說明、點擊開影片）
 function wikiWinged() {
   const shapes = SD.realmShapes || [];
   const wls = (SD.wingedLights || []).filter(w => w.pos);
@@ -373,7 +415,7 @@ function wikiWinged() {
     return `<polygon points="${pts}" fill="none" stroke="${s.color}" stroke-width="1" opacity="0.75"/>
       <text x="${X(lp)}" y="${Y(lp)}" fill="${s.color}" font-size="11" text-anchor="middle" paint-order="stroke" stroke="#0b1026" stroke-width="3.5">${escapeHtml(label)}</text>`;
   }).join('');
-  // 旅程順序連線（晨島①→…→伊甸之眼⑦）給地圖方向性
+  // 旅程順序連線（晨島①→…→暴風眼⑦）給地圖方向性
   const orderNames = Object.keys(ORDER).sort((a, b) => ORDER[a] - ORDER[b]);
   const pathPts = orderNames.map(n => { const s = shapes.find(x => x.name === n); return s ? (s.pos || (s.boundary && s.boundary[0])) : null; }).filter(Boolean);
   const pathLine = pathPts.length > 1 ? `<polyline class="wl-path" points="${pathPts.map(p => X(p) + ',' + Y(p)).join(' ')}" marker-mid="url(#arr)" marker-end="url(#arr)" />` : '';
@@ -389,12 +431,12 @@ function wikiWinged() {
       <circle cx="${X(w.pos)}" cy="${Y(w.pos)}" r="4.5"><title>${cap}</title></circle>
       <text x="${X(w.pos)}" y="${Y(w.pos) + 1.5}" text-anchor="middle">${idxMap[w.order]}</text></g>`;
   }).join('');
-  // 祭壇（地圖神像）：點亮即開啟該區域地圖。青色菱形，與黃色光之翼點區別
+  // 祭壇（地圖神像）：點亮即開啟該區域地圖。青色菱形，與黃色翼之光點區別
   const shrines = (SD.mapShrines || []).filter(s => s.pos);
   const shrineDots = shrines.map(s => {
     const rz = zhOf(s.realm) || s.realm || '';
     const az = zhOf(s.area) || s.area || '';
-    const cap = escapeHtml(`🔥 祭壇（地圖神像）· ${[rz, az].filter(Boolean).join(' · ')}${s.desc ? '（' + s.desc + '）' : ''}`);
+    const cap = escapeHtml(`🔥 祭壇（地圖神像）· ${[rz, az].filter(Boolean).join(' · ')}${s.desc ? '（' + shrineDescZh(s.desc) + '）' : ''}`);
     const x = X(s.pos), y = Y(s.pos);
     return `<g class="shrine-mark" data-x="${x}" data-y="${y}"${s.img ? ` data-full="${escapeHtml(s.img)}" data-cap="${cap}"` : ''}>
       <path d="M${x},${y - 4.4} L${x + 4.4},${y} L${x},${y + 4.4} L${x - 4.4},${y} Z"><title>${cap}</title></path></g>`;
@@ -479,15 +521,15 @@ function wikiWinged() {
     </div>`;
     }).join('');
     const realmVid = segV
-      ? ytEmbed({ id: segV.id, title: rk + ' · 光之翼分區教學' }, { frameId, chapters: segV.chapters.map(c => ({ s: c[1], z: c[0] + ' ' + wlFmtSec(c[1]) })) })
-      : (WL_REALM_VIDEO[rk] ? ytEmbed({ id: WL_REALM_VIDEO[rk], title: rk + ' · 光之翼收集教學' }) : '');
+      ? ytEmbed({ id: segV.id, title: rk + ' · 翼之光分區教學' }, { frameId, chapters: segV.chapters.map(c => ({ s: c[1], z: c[0] + ' ' + wlFmtSec(c[1]) })) })
+      : (WL_REALM_VIDEO[rk] ? ytEmbed({ id: WL_REALM_VIDEO[rk], title: rk + ' · 翼之光收集教學' }) : '');
     return `<details class="wiki-card">
       <summary><b>${escapeHtml(rk)}</b> <span class="badge none">${rgot}/${arr.length}</span>${realmVid ? ' <span class="muted fs-tag">🎬 內含教學</span>' : ''}</summary>
       <div class="sp-body">${realmVid}${rows || '<p class="muted">此國度已全部拿完 ✓</p>'}</div>
     </details>`;
   }).join('');
   const layerBar = `<div class="layer-bar"><span class="lb-label">顯示圖層</span>
-    <button class="chip ${showWL ? 'on' : ''}" data-layer="wl">✦ 光之翼</button>
+    <button class="chip ${showWL ? 'on' : ''}" data-layer="wl">✦ 翼之光</button>
     <button class="chip ${showSpirits ? 'on' : ''}" data-layer="spirits">🟢 先祖</button>
     <button class="chip ${showShrines ? 'on' : ''}" data-layer="shrine">🔷 祭壇</button>
     <button class="chip ${showWax ? 'on' : ''}" data-layer="wax">🍬 蠟燭點</button>
@@ -502,7 +544,7 @@ function wikiWinged() {
   const shrineGot = shrineItems.filter(s => _shg[s.pos.join(',')]).length;
   const shrineTracker = shrineItems.length ? `<details class="wiki-card coll-layer" style="margin-top:12px"><summary>🔷 <b>祭壇收集</b> <span class="badge none" data-colltotal="shrine_got">${shrineGot}/${shrineItems.length}</span> <span class="muted">· 點亮各國度地圖神像</span></summary><div class="sp-body">${ytEmbed(LAYER_VIDEO.shrine)}${realmGroupHTML(shrineItems, {
     storeKey: 'shrine_got', realmOf: s => zhOf(s.realm) || s.realm, idOf: s => s.pos.join(','),
-    rowHTML: s => { const az = zhOf(s.area) || s.area || ''; return `<b>${escapeHtml(az)}</b>${s.desc ? `<br><span class="muted">${escapeHtml(s.desc)}</span>` : ''}`; },
+    rowHTML: s => { const az = zhOf(s.area) || s.area || ''; return `<b>${escapeHtml(az)}</b>${s.desc ? `<br><span class="muted" title="${escapeHtml(s.desc)}">${escapeHtml(shrineDescZh(s.desc))}</span>` : ''}`; },
     thumbHTML: s => s.img ? IMGT(s.img, (zhOf(s.realm) || s.realm) + ' · ' + (zhOf(s.area) || s.area || ''), '') : ''
   })}</div></details>` : '';
   // 先祖位置收集追蹤（與圖鑑分開記錄；依國度分組 + 進度）
@@ -515,16 +557,16 @@ function wikiWinged() {
     // 縮圖：優先「位置教學圖」(有箭頭、各自不同) → 先祖頭像(各自不同) → 區域實景(同區共用)
     thumbHTML: s => { const nm2 = zhOf(s.name) || s.name; const az = zhOf(s.loc.area) || s.loc.area || ''; const img = s.locImg || s.img || (s.loc && s.loc.img); return img ? IMGT(img, nm2 + (az ? ' · ' + az : ''), '') : ''; }
   })}</div></details>` : '';
-  return `<p class="note" style="margin-top:0">共 ${total} 個光之翼，已拿 <b id="wl-count">${gotN}/${total}</b>。黃點＝光之翼、🟢＝先祖、🔷＝祭壇、🥟🦔＝蠟燭點、🔴⚫＝今日碎石，點標記看實景／名單；滾輪／雙指或右上 ＋－ 縮放、拖曳平移。用下方開關勾選要顯示的圖層。</p>
+  return `<p class="note" style="margin-top:0">共 ${total} 個翼之光，已拿 <b id="wl-count">${gotN}/${total}</b>。黃點＝翼之光、🟢＝先祖、🔷＝祭壇、🥟🦔＝蠟燭點、🔴⚫＝今日碎石，點標記看實景／名單；滾輪／雙指或右上 ＋－ 縮放、拖曳平移。用下方開關勾選要顯示的圖層。</p>
     ${layerBar}
     ${showWax ? waxPanel : ''}
     <div class="wl-map-wrap">
       <div class="wl-zoom-ctrl"><button type="button" data-z="in" aria-label="放大">＋</button><button type="button" data-z="out" aria-label="縮小">－</button><button type="button" data-z="reset" aria-label="重設">⟲</button></div>
       ${svg}
-    </div><details class="wiki-card coll-layer" open style="margin-top:12px"><summary>✦ <b>光之翼收集</b> <span class="badge none wl-total">${gotN}/${total}</span> <span class="muted">· 點各國度展開／收合</span></summary><div class="sp-body"><p class="note" style="margin:2px 0 8px">每個國度展開後，內含<b>該國度專屬</b>的教學影片（點開直接看）；每顆的「位置圖」是逐顆精準位置，<b style="color:var(--ink-pink)">▶ 影片 m:ss</b> 會把影片直接跳到<b>講那一顆所在區域</b>的段落（依描述自動對應，少數可能略有出入）。</p>${list}</div></details>${shrineTracker}${spiritTracker}
+    </div><details class="wiki-card coll-layer" open style="margin-top:12px"><summary>✦ <b>翼之光收集</b> <span class="badge none wl-total">${gotN}/${total}</span> <span class="muted">· 點各國度展開／收合</span></summary><div class="sp-body"><p class="note" style="margin:2px 0 8px">每個國度展開後，內含<b>該國度專屬</b>的教學影片（點開直接看）；每顆的「位置圖」是逐顆精準位置，<b style="color:var(--ink-pink)">▶ 影片 m:ss</b> 會把影片直接跳到<b>講那一顆所在區域</b>的段落（依描述自動對應，少數可能略有出入）。</p>${list}</div></details>${shrineTracker}${spiritTracker}
     <details class="wiki-card" style="margin-top:14px"><summary><b>🕯️ 每日大蠟地圖</b> <span class="muted">各國度固定大蠟位置 · 點開查看</span></summary><div class="sp-body">${wikiCandleMaps()}</div></details>`;
 }
-// 地圖分頁（光之翼），獨立於最上層導覽
+// 地圖分頁（翼之光），獨立於最上層導覽
 function renderMap() {
   const root = $('#map-root');
   if (root) { root.innerHTML = wikiWinged(); setupMapZoom(); bindWlCollection(); bindCollChecks(root); }
@@ -532,7 +574,7 @@ function renderMap() {
 function bindWlCollection() {
   const root = $('#map-root');
   if (!root) return;
-  // 影片跳段：每顆光之翼的 ▶（data-frame 指向該國度 iframe）與影片下方章節 chips
+  // 影片跳段：每顆翼之光的 ▶（data-frame 指向該國度 iframe）與影片下方章節 chips
   // （無 data-frame，找同卡片內的 iframe）。換 src 帶 start+autoplay，展開影片卡並捲過去。
   root.addEventListener('click', e => {
     const b = e.target.closest('.vid-seg');
@@ -565,7 +607,7 @@ function bindWlCollection() {
     const order = cb.dataset.wl;
     wlToggle(order);
     const on = !!wlGot()[order];
-    if (typeof showToast === 'function') showToast(on ? '已標記 1 顆光之翼 ✓' : '已取消標記', () => cb.click());
+    if (typeof showToast === 'function') showToast(on ? '已標記 1 顆翼之光 ✓' : '已取消標記', () => cb.click());
     const dot = root.querySelector(`.wl-mark[data-order="${order}"]`);
     if (dot) dot.classList.toggle('wl-got', on);
     const row = cb.closest('.wl-row'); if (row) row.classList.toggle('got', on);

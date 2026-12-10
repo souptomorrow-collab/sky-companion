@@ -110,7 +110,7 @@ function render(weeks) {
  * 本檔由 gen-workshop.cjs 產生，勿手改；要更新請重跑 node gen-workshop.cjs。
  *
  * 中文名為本專案自行翻譯（該頁無中文版），英文原名一併保留以便對照遊戲內。
- * 幣別：C=蠟燭🕯️ H=愛心❤️ AC=升華蠟燭🕊️；x 為可購入份數。
+ * 幣別：C=蠟燭🕯️ H=愛心❤️ AC=昇華燭🕊️；x 為可購入份數。
  */
 window.WORKSHOP_ROTATION = [
 ${body}

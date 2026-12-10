@@ -7,7 +7,7 @@
  *      [7:40, 2:10, 2:20, 1:50, 3:30, 2:10, 7:40, 1:50, 2:20, 2:10, 3:30, 1:50]
  *  - 黑石 = 1:50 / 2:10（每 8 小時一次，一天 3 次）
  *  - 紅石 = 7:40 / 2:20 / 3:30（每 6 小時一次，一天 3 次）
- *  - 區域輪替索引 = (日-1)%5 → [草原, 森林, 峽谷, 雨林, 禁閣]
+ *  - 區域輪替索引 = (日-1)%5 → [雲野, 雨林, 霞谷, 暮土, 禁閣]
  *  - 地圖由 (區域, 首次時間) 查表決定
  *  - 各首次時間有「週幾不掉落」的無碎石日規則
  *  - 出現時間為「閘門出現時間」，落地時間為其後 8 分 40 秒，持續約 4 小時
@@ -15,13 +15,16 @@
 
 const SHARD = (function () {
   const realms = ['prairie', 'forest', 'valley', 'wasteland', 'vault'];
-  const realmZh = {
-    prairie: '雲野 Daylight Prairie',
-    forest: '雨林 Hidden Forest',
-    valley: '霞谷 Valley of Triumph',
-    wasteland: '暮土 Golden Wasteland',
-    vault: '禁閣 Vault of Knowledge',
+  // 國度英文名（資料 key）；畫面只顯示中文，由 zhOf() 在顯示時查 window.SKYZH（zh.js 之後才載入，
+  // 所以不能在載入時就查）。查不到才退回英文原名。
+  const realmEn = {
+    prairie: 'Daylight Prairie',
+    forest: 'Hidden Forest',
+    valley: 'Valley of Triumph',
+    wasteland: 'Golden Wasteland',
+    vault: 'Vault of Knowledge',
   };
+  const zhOf = en => (typeof window !== 'undefined' && window.SKYZH && window.SKYZH[en]) || en;
 
   // 12 天循環的首次出現時間
   const cycle = ['7:40', '2:10', '2:20', '1:50', '3:30', '2:10', '7:40', '1:50', '2:20', '2:10', '3:30', '1:50'];
@@ -44,27 +47,27 @@ const SHARD = (function () {
     '3:30': [3, 4], // 三、四
   };
 
-  // 地圖：location[realm][time] = [英文, 中文]
+  // 地圖：location[realm][time] = [英文, 中文]；中文欄在 forDate 時由 SKYZH 取代（查不到維持英文）
   const location = {
     prairie: {
-      '1:50': ['Butterfly Field', '蝴蝶平原'], '2:10': ['Village Islands', '島嶼'],
-      '7:40': ['Cave', '洞穴'], '2:20': ['Bird Nest', '鳥巢'], '3:30': ['Sanctuary Island', '聖島'],
+      '1:50': ['Butterfly Field', ''], '2:10': ['Village Islands', ''],
+      '7:40': ['Cave', ''], '2:20': ['Bird Nest', ''], '3:30': ['Sanctuary Island', ''],
     },
     forest: {
-      '1:50': ['Forest Brook', '林間溪流'], '2:10': ['Boneyard', '枯骨之地'],
-      '7:40': ['Forest Garden', '森林花園'], '2:20': ['Treehouse', '樹屋'], '3:30': ['Elevated Clearing', '高處空地'],
+      '1:50': ['Forest Brook', ''], '2:10': ['Boneyard', ''],
+      '7:40': ['Forest Garden', ''], '2:20': ['Treehouse', ''], '3:30': ['Elevated Clearing', ''],
     },
     valley: {
-      '1:50': ['Ice Rink', '溜冰場'], '2:10': ['Ice Rink', '溜冰場'],
-      '7:40': ['Village of Dreams', '夢之村'], '2:20': ['Village of Dreams', '夢之村'], '3:30': ['Hermit Valley', '隱士谷'],
+      '1:50': ['Ice Rink', ''], '2:10': ['Ice Rink', ''],
+      '7:40': ['Village of Dreams', ''], '2:20': ['Village of Dreams', ''], '3:30': ['Hermit Valley', ''],
     },
     wasteland: {
-      '1:50': ['Broken Temple', '破碎神廟'], '2:10': ['Battlefield', '古戰場'],
-      '7:40': ['Graveyard', '墓地'], '2:20': ['Crabfield', '蟹田'], '3:30': ['Forgotten Ark', '被遺忘的方舟'],
+      '1:50': ['Broken Temple', ''], '2:10': ['Battlefield', ''],
+      '7:40': ['Graveyard', ''], '2:20': ['Crabfield', ''], '3:30': ['Forgotten Ark', ''],
     },
     vault: {
-      '1:50': ['Starlight Desert', '星光沙漠'], '2:10': ['Starlight Desert', '星光沙漠'],
-      '7:40': ['Jellyfish Cove', '水母灣'], '2:20': ['Jellyfish Cove', '水母灣'], '3:30': ['Jellyfish Cove', '水母灣'],
+      '1:50': ['Starlight Desert', ''], '2:10': ['Starlight Desert', ''],
+      '7:40': ['Jellyfish Cove', ''], '2:20': ['Jellyfish Cove', ''], '3:30': ['Jellyfish Cove', ''],
     },
   };
 
@@ -93,8 +96,8 @@ const SHARD = (function () {
     return {
       y, mo, d, weekday,
       time, type: info.type, hasShard,
-      realm, realmZh: realmZh[realm],
-      location: location[realm][time], // [en, zh]
+      realm, realmZh: zhOf(realmEn[realm]),
+      location: [location[realm][time][0], zhOf(location[realm][time][0])], // [en, zh]（zh 查不到則為英文）
       eruptions,
     };
   }

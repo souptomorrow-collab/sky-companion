@@ -49,7 +49,7 @@ const spiritSeason = new Map();
 get('seasons').forEach(s => (s.spirits || []).forEach(g => spiritSeason.set(g, s.shortName || s.name)));
 
 // 常駐先祖 → 國度（由 constellations 的圖檔名判斷）
-const REALM_FOLDER_ZH = { isle: '晨島', prairie: '雲野', forest: '雨林', valley: '霞谷', wasteland: '暮土', vault: '禁閣', eden: '伊甸之眼', aviary: '鳥族村' };
+const REALM_FOLDER_ZH = { isle: '晨島', prairie: '雲野', forest: '雨林', valley: '霞谷', wasteland: '暮土', vault: '禁閣', eden: '暴風眼', aviary: '雲巢' };
 const folderOf = url => { const m = /\/(\w+)\.webp/.exec(url || ''); return m ? m[1].toLowerCase() : null; };
 const spiritRealm = new Map();
 get('constellations').forEach(c => {
@@ -77,13 +77,18 @@ get('travelingSpirits').forEach(t => {
   spiritTraveled.get(t.spirit).push(t.date);
 });
 
-// 物品類型中文
+// 物品類型中文：有遊戲官方說法的用官方詞（括號內為語言檔 key），查不到的維持原本自譯
 const TYPE_ZH = {
-  Outfit: '服裝', Shoes: '鞋', Mask: '面具', FaceAccessory: '臉飾', Necklace: '項鍊', Hair: '髮型',
-  HairAccessory: '髮飾', Cape: '斗篷', Held: '手持物', Prop: '道具', Emote: '表情', Stance: '站姿',
-  Call: '叫聲', Spell: '法術', Music: '樂譜', Quest: '任務', WingBuff: '光翼', Special: '特殊',
-  Instrument: '樂器', Necktie: '頸飾', HighFive: '互動',
-  OutfitShoes: '服裝', HeadAccessory: '頭飾', Furniture: '家具', // OutfitShoes＝連鞋一體的服裝，物品名本身就叫 Outfit
+  Outfit: '服飾' /* item_outfit */, Shoes: '鞋子' /* buff_effect_outfit_feet */, Mask: '面具' /* buff_effect_outfit_mask */,
+  FaceAccessory: '臉部配件' /* buff_effect_outfit_face */, Necklace: '項鍊' /* buff_effect_outfit_neck */,
+  Hair: '髮型' /* buff_effect_outfit_hair */, HairAccessory: '髮飾' /* buff_effect_outfit_hat */,
+  Cape: '斗篷' /* buff_effect_outfit_wing */, Held: '手持物', Prop: '道具' /* buff_effect_outfit_prop */,
+  Emote: '表情' /* relationship_unlock_required */, Stance: '站姿', Call: '呼喊' /* buff_effect_shout */,
+  Spell: '魔法' /* item_consumable */, Music: '樂譜' /* item_music */, Quest: '任務' /* trust_error_prereq_quest */,
+  WingBuff: '翼之光' /* system_loading_buff */, Special: '特殊', Instrument: '樂器' /* lootbox_name_instrument */,
+  Necktie: '頸飾', HighFive: '互動',
+  OutfitShoes: '服飾' /* item_outfit */, HeadAccessory: '頭飾' /* buff_effect_outfit_horn */,
+  Furniture: '家具' /* stage_tab_title_furniture */, // OutfitShoes＝連鞋一體的服裝，物品名本身就叫 Outfit
 };
 const COST_KEYS = ['c', 'h', 'ac', 'sc', 'sh', 'ec'];
 
@@ -267,7 +272,7 @@ const candleMaps = get('candles')
   .filter(c => c.img);
 
 // ---------- 光之翼 + 國度輪廓（地圖用）----------
-const FOLDER_ZH = { aviary: '鳥族村', prairie: '雲野', forest: '雨林', valley: '霞谷', wasteland: '暮土', vault: '禁閣', isle: '晨島', dawn: '晨島', eden: '伊甸之眼', void: '星海', home: '家' };
+const FOLDER_ZH = { aviary: '雲巢', prairie: '雲野', forest: '雨林', valley: '霞谷', wasteland: '暮土', vault: '禁閣', isle: '晨島', dawn: '晨島', eden: '暴風眼', void: '上古記憶', home: '遇境' }; // void＝墜落碎片裡的記憶（鯨魚、長老），地點標題 title_stormy_void_memeory_01
 const wingedLights = get('wingedLights').map(w => {
   const v = w.mapData && w.mapData.videoUrl;
   const folder = v ? v.split('/')[0].toLowerCase() : null;
@@ -294,7 +299,7 @@ const events = get('events').map(e => ({
 }));
 
 // ---------- 復刻先祖歷史 ----------
-// 每場 travelingSpirit 都帶該「次復刻」專屬兌換樹(t.tree)，walk 它取得實際復刻價(普通蠟燭/愛心/升華)。
+// 每場 travelingSpirit 都帶該「次復刻」專屬兌換樹(t.tree)，walk 它取得實際復刻價(普通蠟燭/愛心/昇華燭)。
 const travelingSpirits = get('travelingSpirits')
   .map(t => {
     const tree = t.tree ? treesMap.get(t.tree) : null;
@@ -360,41 +365,41 @@ specialVisits.sort((a, b) => (a.start || '').localeCompare(b.start || ''));
 
 // ---------- 人工整理：貨幣 / 碎石獎勵 / 每日攻略（資料集無，採社群/官方整理）----------
 const currencies = [
-  { name: '蠟燭', en: 'Candle', earn: '收集各國度的「光之碎片(wax)」於先祖星座旁火堆鍛造；完成每日任務、跑酷競速、Harmony Hall 音樂挑戰、黑石碎石等亦可得。每日 00:00 PT 重置。', cap: '約 20 根/天（Daily Light 系統，3 個 chevron 越早收越便宜）', use: '通用貨幣：加好友、向先祖兌換動作/外觀/法術、購買祝福；可 3 蠟燭換 1 愛心。' },
+  { name: '蠟燭', en: 'Candle', earn: '收集各國度的燭光（光之碎片）於先祖星座旁火堆鍛造；完成每日任務、跑酷競速、和聲大廳音樂挑戰、黑石碎石等亦可得。每日 00:00 PT 重置。', cap: '約 20 根/天（「每日之光」系統，右上角 3 個箭頭越早收越便宜）', use: '通用貨幣：加好友、向先祖兌換動作/外觀/魔法、購買祝福；可 3 蠟燭換 1 愛心。' },
   { name: '愛心', en: 'Heart', earn: '好友透過星座互贈（每位好友每天 1 顆，先累積愛心碎片）；或以 3 蠟燭向先祖購買。', cap: '每位好友每天 1 顆（向先祖購買無上限，受蠟燭量限制）', use: '向先祖兌換較高階外觀與裝飾。' },
-  { name: '升華蠟燭', en: 'Ascended Candle', earn: '最稀有常駐貨幣。於伊甸之眼把光之翼獻給沉淪雕像（每尊約 0.25 根，共約 63 尊）；完成紅石碎石亦可得。雕像每週日 00:00 PT 重置。', cap: '週上限約 15.75～16 根（每週日重置）', use: '兌換進階好友動作/外觀、各國度星座「終極禮物」、部分法術。' },
+  { name: '昇華燭', en: 'Ascended Candle', earn: '最稀有常駐貨幣。於暴風眼把翼之光獻給沉淪雕像（每尊約 0.25 根，共約 63 尊）；完成紅石碎石亦可得。雕像每週日 00:00 PT 重置。', cap: '週上限約 15.75～16 根（每週日重置）', use: '兌換進階好友動作/外觀、各國度星座「終極禮物」、部分魔法。' },
   { name: '季節蠟燭', en: 'Season Candle', earn: '限季節期間。完成每日季節任務(4 根)＋當日領域 4 叢季節蠟燭(額外 1 根)；季卡每日再 +1。', cap: '免費 5 根/天、季卡 6 根/天', use: '向當季季節先祖兌換季節限定外觀/動作。季末未用通常轉為普通愛心。' },
   { name: '季節愛心', en: 'Season Heart', earn: '需當季季卡。每位當季先祖可用 3 季節蠟燭兌換 1 顆。', cap: '受當季先祖數與季節蠟燭量限制', use: '季節先祖的季卡限定升級。' },
   { name: '活動代幣', en: 'Event Currency', earn: '活動期間透過活動任務/活動區域取得。', cap: '依各活動設計', use: '向活動商店兌換活動限定外觀。' },
-  { name: '光之翼 / 光翼', en: 'Winged Light', earn: '散布於各國度（約 125 處）。每收集一定數量提升斗篷飛行能量上限。', cap: '依國度分布', use: '提升飛行能量；在伊甸之眼可獻給雕像換升華蠟燭。' },
+  { name: '翼之光', en: 'Winged Light', earn: '散布於各國度（約 125 處）。每收集一定數量提升斗篷飛行能量上限。', cap: '依國度分布', use: '提升飛行能量；在暴風眼可獻給雕像換昇華燭。' },
 ];
 
 const shards = {
-  intro: '碎石風暴(Shard Eruption)每天在預定國度與時間落下，分黑石與紅石。',
-  black: { name: '黑石 Black Shard', reward: '一塊蠟燭蛋糕（大量 wax），可鍛造出數根普通蠟燭。', danger: '較安全，碎石不會主動傷害你。' },
-  red: { name: '紅石 Red Shard', reward: '升華蠟燭的蠟（較珍貴）。', danger: '較危險：場地天空轉紅、有墜落碎石會把你擊飛並造成「驚嚇」，被擊中會掉落正在收集的光。' },
-  tips: ['用「碎石」分頁查今天紅/黑石的國度、地圖與三場時間。', '紅石建議結伴或快速進出，注意閃避墜石。', '時間以遊戲 Sky 時間（太平洋）為準，本工具已換算成你的當地時間。'],
+  intro: '碎石風暴每天在預定國度與時間落下，分黑石與紅石。',
+  black: { name: '黑石', reward: '一塊蠟燭蛋糕（大量燭光），可鍛造出數根普通蠟燭。', danger: '較安全，碎石不會主動傷害你。' },
+  red: { name: '紅石', reward: '昇華燭所需的燭光（較珍貴）。', danger: '較危險：場地天空轉紅、有墜落碎石會把你擊飛並造成「驚嚇」，被擊中會掉落正在收集的光。' },
+  tips: ['用「碎石」分頁查今天紅/黑石的國度、地圖與三場時間。', '紅石建議結伴或快速進出，注意閃避墜石。', '時間以遊戲時間（太平洋）為準，本工具已換算成你的當地時間。'],
 };
 
 const daily = {
-  candles: '每日普通蠟燭：用「每日之光」系統，右上角 3 個 chevron 越多鍛造越便宜，務必趁 3 chevron 先清地熱噴泉、奶奶等大型光源。合理一輪約 13 根、全力約 20 根/天。經典路線：雲野 → 雨林聖島地熱噴泉 → 每日任務區 → 雨林 → 奶奶 → 當日加成蠟燭國度 → 霞谷飛行賽。',
-  quests: '每日任務：每天 4 個（社交/季節/生態/先祖），在「家」的返回神像或鳥族村拱門咖啡櫃台領取。完成每個給 1 根蠟燭（季節期間改給季節蠟燭），4 個共 4 根。',
+  candles: '每日普通蠟燭：用「每日之光」系統，右上角 3 個箭頭越多鍛造越便宜，務必趁 3 個箭頭時先清地熱噴泉、奶奶等大型光源。合理一輪約 13 根、全力約 20 根/天。經典路線：雲野 → 雨林聖域群島地熱噴泉 → 每日任務區 → 雨林 → 奶奶 → 當日加成蠟燭國度 → 霞谷飛行賽。',
+  quests: '每日任務：每天 4 個（社交/季節/生態/先祖），在遇境的返回神像或雲巢拱門咖啡館櫃台領取。完成每個給 1 根蠟燭（季節期間改給季節蠟燭），4 個共 4 根。',
   seasonCandles: '季節蠟燭最大化：每天上線把 4 個季節任務 +「當日領域」4 叢季節蠟燭清完（額外 1 根），季卡再 +1。錯過當天份額無法補回，季末季節蠟燭作廢。',
-  eden: '伊甸之眼每週日 00:00 PT 重置（按每座雕像計）。一週內可多次進入補滿尚未獻光的雕像，最大化升華蠟燭。',
+  eden: '暴風眼每週日 00:00 PT 重置（按每座雕像計）。一週內可多次進入補滿尚未獻光的雕像，最大化昇華燭。',
 };
 
 // 每日任務（今天的具體任務無法預測；以下為類型、領取地點與獎勵的通用整理）
 const dailyQuests = {
   types: [
-    { name: '社交 Social', desc: '和朋友一起做有趣的事' },
-    { name: '季節 Seasonal', desc: '呼應當前季節主題的任務' },
-    { name: '生態 Ecology', desc: '與世界與生物互動' },
-    { name: '先祖 Spirit', desc: '尋找或重訪某位先祖、體驗其回憶' },
+    { name: '社交', desc: '和朋友一起做有趣的事' },
+    { name: '季節', desc: '呼應當前季節主題的任務' },
+    { name: '生態', desc: '與世界與生物互動' },
+    { name: '先祖', desc: '尋找或重訪某位先祖、體驗其回憶' },
   ],
   reward: '每個任務 1 根蠟燭（季節期間改給季節蠟燭），4 個共 4 根。',
   claim: [
-    { place: '家 · 返回神像', desc: '在「家」的返回神像（Return Shrine）領取', img: 'img/quest-home.webp' },
-    { place: '鳥族村 · 拱門咖啡櫃台', desc: '到鳥族村 Archway Cafe 櫃台找等待的先祖領取', img: 'img/quest-cafe.webp' },
+    { place: '遇境 · 返回神像', desc: '在遇境的返回神像領取', img: 'img/quest-home.webp' },
+    { place: '雲巢 · 拱門咖啡館櫃台', desc: '到雲巢的拱門咖啡館櫃台找等待的先祖領取', img: 'img/quest-cafe.webp' },
   ],
   note: '今天的 4 個具體任務無法預測（官方每天決定，只有重置後才知道）；任務地點每天輪換，上線後用各國度的「地圖神像」就會以黃色圖示標出當天任務位置。',
 };

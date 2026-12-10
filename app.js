@@ -12,11 +12,19 @@ function addDays(y, mo, d, n) {
 }
 const dateKey = c => `${c.y}-${pad(c.mo)}-${pad(c.d)}`;
 
-/* 名稱顯示：英文名 +（若翻譯表 window.SKYZH 有對應）中文括號。缺則只顯示英文。回傳 HTML。 */
+/* 官方中文名（純文字）：查翻譯表 window.SKYZH，查不到回 fb（預設退回英文原名）。 */
+function zhName(en, fb) {
+  if (en == null) return '';
+  const zh = (typeof window !== 'undefined' && window.SKYZH && window.SKYZH[en]) || '';
+  return zh || (fb != null ? fb : en);
+}
+/* 物品名（純文字）：有官方中文就用中文，否則英文原名 */
+function itemZh(name) { return zhName(name); }
+/* 名稱顯示：有中文只出中文（英文放 title，滑鼠停留可對照 Wiki）；查不到才出英文。回傳 HTML。 */
 function nm(name) {
   if (name == null) return '';
   const zh = (typeof window !== 'undefined' && window.SKYZH && window.SKYZH[name]) || null;
-  return escapeHtml(name) + (zh ? ` <span class="zh">(${escapeHtml(zh)})</span>` : '');
+  return zh ? `<span class="zh" title="${escapeHtml(name)}">${escapeHtml(zh)}</span>` : escapeHtml(name);
 }
 
 /* 圖片縮圖（點開燈箱）。wikia 圖用 no-referrer 避開防盜連；載入失敗自動隱藏。 */
@@ -31,8 +39,11 @@ function iconUrl(p) { return p ? (p.indexOf('http') === 0 ? p : 'https://static.
 function itemRowHTML(it) {
   const ic = iconUrl(it.icon), pv = iconUrl(it.prev) || ic;
   const fc = (typeof fmtCost === 'function') ? fmtCost : () => '';
-  const img = ic ? `<img class="item-ic" src="${escapeHtml(ic)}"${pv ? ` data-full="${escapeHtml(pv)}" data-cap="${escapeHtml(it.name)}"` : ''} loading="lazy" decoding="async" referrerpolicy="no-referrer" alt="" onerror="this.style.display='none'" />` : '';
-  return `<div class="dex-item"><span class="di-name">${img}${escapeHtml(it.name)} <span class="muted">${escapeHtml(it.type || '')}</span></span><span class="cost">${fc(it.cost)}</span></div>`;
+  const img = ic ? `<img class="item-ic" src="${escapeHtml(ic)}"${pv ? ` data-full="${escapeHtml(pv)}" data-cap="${escapeHtml(itemZh(it.name))}"` : ''} loading="lazy" decoding="async" referrerpolicy="no-referrer" alt="" onerror="this.style.display='none'" />` : '';
+  // 名稱本身就等於類型時（祝福以外的通用物品，如「翼之光」）不重複印類型
+  const zhN = itemZh(it.name);
+  const typ = (it.type && it.type !== zhN) ? ` <span class="muted">${escapeHtml(it.type)}</span>` : '';
+  return `<div class="dex-item"><span class="di-name">${img}<span title="${escapeHtml(it.name)}">${escapeHtml(zhN)}</span>${typ}</span><span class="cost">${fc(it.cost)}</span></div>`;
 }
 // 世界地圖小圖 + 脈動紅點（pos=[lat,lng]）。整塊可點擊 → 開全螢幕可縮放地圖（含該地點實景照片）。
 function posMiniMap(pos, cap, img) {
@@ -136,7 +147,7 @@ function tsItemsInline(name, visit) {
   const meta = tsCostMeta(d);
   return `<div class="kv"><span class="k">${meta.label}</span><span class="v">${ft(d.totals)}</span></div>${meta.note}${legend}<div class="dex-items">${d.items.map(itemRowHTML).join('')}</div>`;
 }
-// 地點文字（中文優先）："暮土 · 藏寶礁"
+// 地點文字（只出中文，查不到才退回英文）："暮土 · 寶礁"
 function locText(loc) {
   if (!loc) return '';
   const zh = n => (typeof window !== 'undefined' && window.SKYZH && window.SKYZH[n]) || n;
@@ -148,8 +159,8 @@ function locText(loc) {
  * 海膽：偶數整點 :05 噴發；饅頭：偶數整點 :35 出現。每天各 12 次。
  */
 const WAX_EVENTS = [
-  { key: 'urchin', name: '海膽', char: '膽', emoji: '🦔', color: '#a371ff', realmZh: '雲野 · 聖島', pos: [-352.25, 206.25], img: 'img/area/prairie-sanctuary.webp', minute: 5, dur: 10, note: '聖島受污染的間歇泉，燒掉噴出的污染物可得大量燭光' },
-  { key: 'bun', name: '饅頭', char: '饅', emoji: '🥟', color: '#ff9d42', realmZh: '雨林 · 團圓桌', pos: [-366.19, 117.44], img: 'img/area/forest-clearing.webp', minute: 35, dur: 10, note: '雨林「奶奶聚餐」長桌：先祖約 :30 現身、:35 開飯，建議提早到；點燃饅頭可得大量燭光' },
+  { key: 'urchin', name: '海膽', char: '膽', emoji: '🦔', color: '#a371ff', realm: 'Daylight Prairie', area: 'Sanctuary Islands', pos: [-352.25, 206.25], img: 'img/area/prairie-sanctuary.webp', minute: 5, dur: 10, note: '聖域群島受污染的間歇泉，燒掉噴出的污染物可得大量燭光' },
+  { key: 'bun', name: '饅頭', char: '饅', emoji: '🥟', color: '#ff9d42', realm: 'Hidden Forest', area: 'Forest Clearing', pos: [-366.19, 117.44], img: 'img/area/forest-clearing.webp', minute: 35, dur: 10, note: '雨林「奶奶聚餐」長桌：先祖約 :30 現身、:35 開飯，建議提早到；點燃饅頭可得大量燭光' },
 ];
 // 下一次出現（太平洋偶數整點的第 minute 分），逐一以 skyWallToDate 計算，DST 正確
 function nextWaxTime(minute, now) {
@@ -168,7 +179,8 @@ function waxEventsInfo(now) {
     const next = nextWaxTime(w.minute, now);
     const prev = next ? new Date(next.getTime() - 2 * 3600 * 1000) : null;
     const activeUntil = (prev && now.getTime() < prev.getTime() + w.dur * 60000) ? prev.getTime() + w.dur * 60000 : null;
-    return Object.assign({}, w, { next, activeUntil });
+    // 地點中文名每次由 SKYZH 查（zh.js 在 app.js 之前載入，更新譯名不必改這裡）
+    return Object.assign({}, w, { next, activeUntil, realmZh: zhName(w.realm) + ' · ' + zhName(w.area) });
   });
 }
 // 總覽卡：饅頭/海膽 下次出現（台灣時間）+ 即時倒數
@@ -189,17 +201,17 @@ function dailyRouteHTML(now) {
   const waxLine = wax.map(w => `${w.emoji}${w.name} ${w.activeUntil ? '出現中' : fmtLocalTime(w.next)}`).join('、');
   const s = SHARD.forDate(p.year, p.month, p.day);
   const shardLine = s.hasShard
-    ? `${s.type === 'red' ? '🔴 紅石' : '⚫ 黑石'}　${s.realmZh.split(' ')[0]} · ${s.location[1]}　首次 ${fmtLocalTime(s.eruptions[0].start)}（台灣）`
+    ? `${s.type === 'red' ? '🔴 紅石' : '⚫ 黑石'}　${s.realmZh} · ${s.location[1]}　首次 ${fmtLocalTime(s.eruptions[0].start)}（台灣）`
     : '今日無碎石';
   const cur = currentSeason(now);
   const li = h => `<li style="margin:5px 0">${h}</li>`;
   return `<ol style="padding-left:20px;margin:6px 0;font-size:13.5px;line-height:1.6">
-    ${li('<b>趁「每日之光」收大蠟</b>：剛上線右上 3 個箭頭最多、鍛造最便宜，先清大蠟。經典路線 雲野 → 雨林（聖島地熱噴泉、奶奶）→ 當日加成國度。<a class="wiki-link" data-tab-link="map">看大蠟地圖↗</a>')}
+    ${li('<b>趁「每日之光」收大蠟</b>：剛上線右上 3 個箭頭最多、鍛造最便宜，先清大蠟。經典路線 雲野 → 雨林（聖域群島地熱噴泉、奶奶）→ 當日加成國度。<a class="wiki-link" data-tab-link="map">看大蠟地圖↗</a>')}
     ${li('<b>每日任務 ×4</b>：照上方「📋 每日任務」的地點順路做（每個 1 根蠟燭，季節期間給季節蠟燭）。')}
     ${li(`<b>卡定時蠟燭</b>：${waxLine || '—'}（順路去燒，一次量大）。`)}
-    ${li(`<b>碎石</b>：${shardLine}（紅石給升華蠟燭、較值得特地去）。`)}
+    ${li(`<b>碎石</b>：${shardLine}（紅石給昇華燭、較值得特地去）。`)}
     ${cur ? li('<b>季節任務</b>：做當季 4 個季節任務＋領「當日領域」的季節蠟燭叢（季末作廢，每天記得清）。') : ''}
-    ${li('<b>伊甸之眼</b>（每週日重置）：把光獻給沉淪雕像換升華蠟燭。')}
+    ${li('<b>暴風眼</b>（每週日重置）：把光獻給沉淪雕像換昇華燭。')}
   </ol>
   <p class="note">順序為一般建議、非最佳化路徑；實際依你的進度與當天任務調整。</p>`;
 }
@@ -265,7 +277,7 @@ function updateClocks(now) {
   $('#clock-sky').textContent = now.toLocaleTimeString('en-GB', { timeZone: SKY_TZ, hour12: false });
   $('#clock-local').textContent = now.toLocaleTimeString('zh-TW', { hour12: false });
   const p = skyParts(now);
-  $('#footer-date').textContent = `Sky 時間 ${p.year}/${pad(p.month)}/${pad(p.day)}（週${WD_ZH[skyWeekday(p.year, p.month, p.day)]}）`;
+  $('#footer-date').textContent = `遊戲時間 ${p.year}/${pad(p.month)}/${pad(p.day)}（週${WD_ZH[skyWeekday(p.year, p.month, p.day)]}）`;
 }
 
 /* ---------- 渲染：總覽 ---------- */
@@ -303,11 +315,11 @@ function renderOverview(now) {
 const QUEST_VOCAB = [
   [/Vault of Knowledge/gi, '禁閣'], [/Daylight Prairie/gi, '雲野'], [/Hidden Forest/gi, '雨林'],
   [/Valley of Triumph/gi, '霞谷'], [/Golden Wasteland/gi, '暮土'], [/Isle of Dawn/gi, '晨島'],
-  [/Eye of Eden/gi, '伊甸之眼'], [/Aviary Village/gi, '鳥族村'],
+  [/Eye of Eden/gi, '暴風眼'], [/Aviary Village/gi, '雲巢'],
   [/Ancestor['’]?s Table of Belonging/gi, '群擁季先祖長桌'], [/Table of Belonging/gi, '群擁季長桌'],
-  [/Prairie Heights/gi, '雲頂'], [/Sanctuary Islands?/gi, '聖島'], [/Butterfly Fields?/gi, '蝴蝶原野'],
-  [/Bird['’]?s? Nest/gi, '鳥巢'], [/Koi Pond/gi, '錦鯉池'], [/Vault Entrance/gi, '禁閣入口'],
-  [/elevated clearing/gi, '高處空地'], [/Forest Clearing/gi, '雨林空地'], [/(?:big )?Tree[- ]?house/gi, '大樹屋'],
+  [/Prairie Heights/gi, '雲野高地'], [/Sanctuary Islands?/gi, '聖域群島'], [/Butterfly Fields?/gi, '蝴蝶原野'],
+  [/Bird['’]?s? Nest/gi, '浮石鳥巢'], [/Koi Pond/gi, '錦鯉池'], [/Vault Entrance/gi, '禁閣入口'],
+  [/elevated clearing/gi, '樹林高處'], [/Forest Clearing/gi, '雨林空地'], [/(?:big )?Tree[- ]?house/gi, '大樹屋'],
   [/Social Space/gi, '社交空間'], [/Spirit Mantas?/gi, '蝠鱝精靈'], [/\bMantas?\b/gi, '蝠鱝'],
   [/Flight Guide/gi, '飛行季嚮導'],
   [/Purple Light/gi, '紫光'], [/Green Light/gi, '綠光'], [/Blue Light/gi, '藍光'], [/Red Light/gi, '紅光'],
@@ -374,6 +386,12 @@ const QUEST_TEMPLATES = [
   [/^Practice with (.+)$/i, m => '與' + qLoc(m[1]) + '練習'],
 ];
 function qZh(s) {
+  // 先查官方繁中任務名（quests-zh.js 提供 window.questOfficialZh；沒載入或查不到就走下面的樣板翻譯）。
+  // 先用原字串、再用剝掉影片後綴的字串各試一次，不依賴對方的正規化方式。
+  const off = t => { try { return (typeof window !== 'undefined' && typeof window.questOfficialZh === 'function' && window.questOfficialZh(t)) || ''; } catch (e) { return ''; } };
+  const raw = String(s || '').trim();
+  const official = off(raw);
+  if (official) return official;
   s = (s || '').replace(/\s*[-–]\s*video guide\s*$/i, '').replace(/\s*[-–]\s*$/i, '').trim();
   // SkyHelper 常包一層「<類型> Quest Guide <國度> - <區域>（真正的任務句）」。真正的任務在
   // 括號裡，不先剝掉的話模板會比對到外層，翻出「Meditation Quest 嚮導 霞谷 · Ice Rink」這種
@@ -385,11 +403,73 @@ function qZh(s) {
     .replace(/^days of [a-z' ]+?(?:\s+\d{4})?\s*[-–]\s*/i, '').trim();
   const par = s.match(/\(([^()]{6,})\)\s*$/);
   if (par && /\b(?:meditate|catch|collect|melt|light|forge|reliv|relieve|fly|ride|visit|meet|bow|wave|make|read|tidy|propose|practice|pay|sit|hug)\w*\b/i.test(par[1])) s = par[1].trim();
-  for (const [re, fn] of QUEST_TEMPLATES) { const m = s.match(re); if (m) return fn(m); }
-  let out = s;
-  for (const [re, zh] of QUEST_VOCAB) out = out.replace(re, zh);
-  out = out.replace(/\bin\b/gi, '於').replace(/\bat\b/gi, '於');
-  return out.replace(/\s*[-–]\s*/g, ' · ').replace(/\s{2,}/g, ' ').trim();
+  const official2 = off(s);
+  if (official2) return official2;
+  // 樣板命中也要走最後的清理（單一出口）：樣板只翻得了句型，夾在裡面的專有名詞常翻不到，
+  // 曾顯示「在Boneyard - Seek out Apologetic Lumberjack與躲貓貓拓荒者會合」。
+  let out = null;
+  for (const [re, fn] of QUEST_TEMPLATES) { const m = s.match(re); if (m) { out = fn(m); break; } }
+  if (out === null) {
+    out = s;
+    for (const [re, zh] of QUEST_VOCAB) out = out.replace(re, zh);
+    out = out.replace(/\bin\b/gi, '於').replace(/\bat\b/gi, '於');
+    out = out.replace(/\s*[-–]\s*/g, ' · ').replace(/\s{2,}/g, ' ').trim();
+  }
+  return qTidy(out, raw);
+}
+// qZh 的最後一道清理：
+//   ① 句中的先祖／國度／區域英文名換成中文。清單只取 SKYDATA 的先祖、國度、區域名再查 SKYZH，
+//      不掃整份 SKYZH —— 裡面有 Come、Butterfly 這類表情名，會把一般英文字誤換。長的先比。
+//   ② 常見填充詞換成中文或拿掉。
+//   ③ 還剩連續 3 個以上英文字母，就改顯示不含英文的通用說法「任務種類（地點）」；種類也偵測不到就
+//      「今日任務（名稱待對照）」。英文原標題照舊放在畫面的 title 屬性。
+//   換進來的中文值可能本身帶英文（AURORA季），所以先用佔位符遮住，判斷完殘留才放回去。
+const QUEST_FILLER = [
+  [/\bdays of [a-z']+(?:\s+\d{4})?/gi, ''], [/\bdaily quests?\b/gi, ''], [/\bquests?\b/gi, ''], [/\bguides?\b/gi, ''],
+  [/\blocations?\b/gi, ''], [/\bvideo\b/gi, ''], [/\bseek out\b/gi, '尋找'], [/\bmeet up with\b/gi, '會合'],
+];
+let _QNAME_LIST = null;
+function questNameList() {
+  if (_QNAME_LIST) return _QNAME_LIST;
+  const S = (typeof window !== 'undefined' && window.SKYDATA) || null;
+  const Z = (typeof window !== 'undefined' && window.SKYZH) || null;
+  if (!S || !Z) return []; // 資料還沒載入：這次不換，也不快取
+  const set = new Set();
+  (S.spirits || []).forEach(sp => sp && set.add(sp.name));
+  (S.realms || []).forEach(r => {
+    set.add(r.name);
+    (r.areas || []).forEach(a => set.add(a));
+    (r.areaLocs || []).forEach(a => a && set.add(a.name));
+  });
+  Object.keys(QUEST_REALM_SHORT).forEach(k => set.add(QUEST_REALM_SHORT[k]));
+  _QNAME_LIST = [...set].filter(n => n && typeof n === 'string' && Z[n] && Z[n] !== n)
+    .sort((a, b) => b.length - a.length)
+    .map(n => [new RegExp('\\b(?:the\\s+)?' + n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b', 'gi'), Z[n]]);
+  return _QNAME_LIST;
+}
+// 偵測不到種類時回 ''（questKindZh 則退回「每日任務」）
+function questKindOf(en) {
+  for (const [re, zh] of QUEST_KIND_ZH) if (re.test(en || '')) return zh;
+  return '';
+}
+function questGenericZh(en) {
+  const kind = questKindOf(en);
+  if (!kind) return '今日任務（名稱待對照）';
+  const a = detectQuestArea(en || '');
+  let place = a ? questAreaLabel(a) : '';
+  if (!place) { const r = detectQuestRealm(en || ''); if (r) place = zhName(r.name); }
+  return kind + (place ? '（' + place + '）' : '');
+}
+function qTidy(out, en) {
+  let s = String(out || '');
+  if (!/[A-Za-z]/.test(s)) return s;
+  const hold = [];
+  for (const [re, zh] of questNameList()) s = s.replace(re, () => '\u0001' + (hold.push(zh) - 1) + '\u0002');
+  for (const [re, zh] of QUEST_FILLER) s = s.replace(re, zh);
+  s = s.replace(/\s{2,}/g, ' ').replace(/^[\s·,，:：\-–]+|[\s·,，:：\-–]+$/g, '').trim();
+  if (!s || /[A-Za-z]{3,}/.test(s)) return questGenericZh(en);
+  s = s.replace(/\u0001(\d+)\u0002/g, (_, i) => hold[+i]);
+  return s.replace(/([㐀-鿿）」])\s+(?=[㐀-鿿（「])/g, '$1');
 }
 
 // 由任務英文標題偵測其所在「區域」(含世界座標+實景照)，用於顯示位置圖
@@ -417,10 +497,7 @@ function detectQuestArea(en) {
   return best;
 }
 function questAreaLabel(a) {
-  const zh = n => (typeof window !== 'undefined' && window.SKYZH && window.SKYZH[n]) || n;
-  const zhStr = [zh(a.realm), zh(a.name)].filter(Boolean).join(' · ');
-  const enStr = [a.realm, a.name].filter(Boolean).join(' · ');
-  return zhStr + (enStr && enStr !== zhStr ? '（' + enStr + '）' : '');
+  return [zhName(a.realm), zhName(a.name)].filter(Boolean).join(' · ');
 }
 // 國度索引（座標取自 realmShapes，實景照取自 realms）
 let _REALM_IDX = null;
@@ -458,8 +535,7 @@ const QUEST_KIND_ZH = [
   [/give a hug|hug a/i, '擁抱'], [/send (?:a )?gift/i, '送禮'], [/hold hands?/i, '牽手']
 ];
 function questKindZh(en) {
-  for (const [re, zh] of QUEST_KIND_ZH) if (re.test(en || '')) return zh;
-  return '每日任務';
+  return questKindOf(en) || '每日任務';
 }
 // SkyHelper 沒附影片時的退路：組 YouTube 搜尋連結，保證每個任務都點得到教學。
 // 中文優先（使用者偏好），另附英文查詢——英文頻道對冷門地點的覆蓋通常較完整。
@@ -474,9 +550,11 @@ function questQueryZh(en, realmZh) {
   // 鞠躬的獎牌得主）—— 這才和英文查詢直接帶完整標題對等。先前只用「國度＋動作」組通用句，
   // 會搜到同國度的『別的』任務：今天是 Lower Valley Track 的抓光，卻搜到另一個
   // 「抓住霞谷之光」。實測帶地點後第一筆就是該任務本身。
-  const t = (qZh(en) || '').replace(/^在/, '').replace(/[：:·・，,、（）()]/g, ' ')
+  const q0 = qZh(en) || '';
+  const t = q0.replace(/^在/, '').replace(/[：:·・，,、（）()]/g, ' ')
     .replace(/\s+/g, ' ').trim();
-  const hasZh = /[㐀-鿿]/.test(t);
+  // 通用說法（「今日任務（名稱待對照）」「抓光（雨林）」）不是任務名，拿去搜尋只會搜到別的任務
+  const hasZh = /[㐀-鿿]/.test(t) && q0 !== questGenericZh(en);
   if (hasZh) return '光遇 ' + t;
   // 翻譯失敗（整串還是英文）才退回國度＋類型，至少不會拿英文去餵中文搜尋
   return ['光遇 每日任務', realmZh, questKindZh(en)].filter(Boolean).join(' ');
@@ -586,19 +664,21 @@ function fetchQuests(dk) {
     .then(d => { questState = { day: dk, loaded: true, loading: false, error: false, data: d }; renderQuests(new Date()); })
     .catch(() => { questState.loading = false; questState.error = true; renderQuests(new Date()); });
 }
-// 今日蠟燭位置（尋寶蠟燭/大蠟 + 季節蠟燭），資料同來自 SkyHelper（每日輪換）。一進該國度入口即可見。
-const REALM_ZH_MAP = [
-  ['Golden Wasteland', '暮土'], ['Valley of Triumph', '霞谷'], ['Daylight Prairie', '雲野'],
-  ['Hidden Forest', '雨林'], ['Vault of Knowledge', '禁閣'], ['Isle of Dawn', '晨島'],
-  ['Aviary Village', '鳥族村'], ['Eye of Eden', '伊甸之眼'],
-  ['Aviary', '鳥族村'], ['Prairie', '雲野'], ['Forest', '雨林'], ['Valley', '霞谷'],
-  ['Wasteland', '暮土'], ['Vault', '禁閣'], ['Isle', '晨島']
+// 今日蠟燭位置（寶藏蠟燭/大蠟 + 季節蠟燭），資料同來自 SkyHelper（每日輪換）。一進該國度入口即可見。
+// [標題裡出現的字, 完整英文國度名]；中文名一律由 SKYZH 查，不在這裡寫死
+const REALM_MATCH = [
+  ['Golden Wasteland', 'Golden Wasteland'], ['Valley of Triumph', 'Valley of Triumph'], ['Daylight Prairie', 'Daylight Prairie'],
+  ['Hidden Forest', 'Hidden Forest'], ['Vault of Knowledge', 'Vault of Knowledge'], ['Isle of Dawn', 'Isle of Dawn'],
+  ['Aviary Village', 'Aviary Village'], ['Eye of Eden', 'Eye of Eden'],
+  ['Aviary', 'Aviary Village'], ['Prairie', 'Daylight Prairie'], ['Forest', 'Hidden Forest'], ['Valley', 'Valley of Triumph'],
+  ['Wasteland', 'Golden Wasteland'], ['Vault', 'Vault of Knowledge'], ['Isle', 'Isle of Dawn']
 ];
-function realmZhIn(str) { if (!str) return ''; for (const [en, zh] of REALM_ZH_MAP) { if (str.indexOf(en) >= 0) return zh + '（' + en + '）'; } return ''; }
+function realmEnIn(str) { if (!str) return ''; for (const [k, en] of REALM_MATCH) { if (str.indexOf(k) >= 0) return en; } return ''; }
+function realmZhIn(str) { const en = realmEnIn(str); return en ? zhName(en) : ''; }
 function candleCard(label, emoji, obj) {
   if (!obj || !obj.title) return '';
   const realm = realmZhIn(obj.title);
-  const en = (REALM_ZH_MAP.find(([e]) => obj.title.indexOf(e) >= 0) || [])[0] || '';
+  const en = realmEnIn(obj.title);
   const ri = en ? realmIndex()[en] : null;
   const rot = (obj.title.match(/Rotation\s*\d+/i) || [''])[0];
   const rotZh = rot ? '・第' + rot.replace(/Rotation\s*/i, '') + '輪' : '';
@@ -610,7 +690,7 @@ function candleCard(label, emoji, obj) {
 }
 function dailyCandlesHTML() {
   const d = questState.data; if (!d) return '';
-  const t = candleCard('每日尋寶蠟燭（大蠟·輪換）', '🕯️', d.rotating_candles);
+  const t = candleCard('每日寶藏蠟燭（大蠟·輪換）', '🕯️', d.rotating_candles);
   const s = candleCard('季節蠟燭', '🌙', d.seasonal_candles);
   if (!t && !s) return '';
   // 雙倍活動期間根數會變（平常 4 → 8），寫死 4 會跟上方的雙倍橫幅互相矛盾
@@ -618,14 +698,14 @@ function dailyCandlesHTML() {
   const cnt = (dbl && dbl.treasure)
     ? `平常共 4 根：該國度入口 1 根＋散落 3 根；<b>✨ 雙倍活動期間增為 ${dbl.treasure} 根</b>，至 ${dbl.end}（太平洋）`
     : '共 4 根：該國度入口 1 根＋散落 3 根';
-  return `<div class="candle-today">${t}${s}<p class="note" style="margin:6px 0 0">這是<b>每日輪換</b>的尋寶蠟燭（${cnt}），每天換國度與位置。<br>另有 <b>35 根「永久」尋寶蠟燭</b>固定不變、每天都能撿，路線在「地圖」分頁的<b>永久尋寶蠟燭</b>。</p></div>`;
+  return `<div class="candle-today">${t}${s}<p class="note" style="margin:6px 0 0">這是<b>每日輪換</b>的寶藏蠟燭（${cnt}），每天換國度與位置。<br>另有 <b>35 根「永久」寶藏蠟燭</b>固定不變、每天都能撿，路線在「地圖」分頁的<b>永久寶藏蠟燭</b>。</p></div>`;
 }
 // 主畫面「今日蠟燭」卡內容（含載入/錯誤狀態）
 function ovCandleHTML() {
   if (!questState.loaded || !questState.data) return questState.error ? '<p class="note">暫時無法取得（離線或來源失敗）</p>' : '<p class="muted">載入中…</p>';
   return dailyCandlesHTML() || '<p class="note">來源暫無今日蠟燭資料，請以遊戲內為準。</p>';
 }
-// 永久尋寶蠟燭（35 根固定路線，資料 window.PERM_CANDLES 來自 Wiki，靜態只渲染一次）
+// 永久寶藏蠟燭（35 根固定路線，資料 window.PERM_CANDLES 來自 Wiki，靜態只渲染一次）
 function renderPermCandles() {
   const box = $('#perm-candles-body'); if (!box || box.dataset.done) return;
   const data = (typeof window !== 'undefined' && window.PERM_CANDLES) || [];
@@ -635,18 +715,19 @@ function renderPermCandles() {
   let totG = 0, totN = 0;
   const realmsHtml = data.map(r => {
     const rl = ri[r.realm];
-    const pin = (rl && rl.pos) ? `<div class="shard-map-wrap"><p class="note" style="margin:0 0 4px">📍 ${escapeHtml(r.realmZh)}在世界地圖：</p>${posMiniMap(rl.pos, r.realmZh, rl.img)}</div>` : '';
+    const realmZhName = zhName(r.realm, r.realmZh);
+    const pin = (rl && rl.pos) ? `<div class="shard-map-wrap"><p class="note" style="margin:0 0 4px">📍 ${escapeHtml(realmZhName)}在世界地圖：</p>${posMiniMap(rl.pos, realmZhName, rl.img)}</div>` : '';
     let rg = 0;
     const items = r.candles.map((c, i) => {
       const id = r.realm + '#' + i, on = !!got[id];
       if (on) { rg++; totG++; } totN++;
       return `<div class="perm-c coll-row${on ? ' got' : ''}">
-        <div class="perm-c-h"><input type="checkbox" class="coll-check" data-coll="perm_got" data-id="${escapeHtml(id)}" ${on ? 'checked' : ''} aria-label="標記已撿" /> <span class="perm-c-n">${escapeHtml(c.n)}</span> <b>${escapeHtml(c.areaZh)}</b> <span class="muted">${escapeHtml(c.area)}</span></div>
-        <p class="note" style="margin:2px 0 4px">${escapeHtml(c.desc)}</p>
-        ${imgThumb(c.img, r.realmZh + ' · ' + c.areaZh, 'shard-photo')}
+        <div class="perm-c-h"><input type="checkbox" class="coll-check" data-coll="perm_got" data-id="${escapeHtml(id)}" ${on ? 'checked' : ''} aria-label="標記已撿" /> <span class="perm-c-n">${escapeHtml(c.n)}</span> <b title="${escapeHtml(c.area)}">${escapeHtml(zhName(c.area, c.areaZh))}</b></div>
+        <p class="note" style="margin:2px 0 4px">${escapeHtml(c.descZh || c.desc)}</p>
+        ${imgThumb(c.img, realmZhName + ' · ' + zhName(c.area, c.areaZh), 'shard-photo')}
       </div>`;
     }).join('');
-    return `<details class="wiki-card" style="margin-bottom:8px"><summary><b>${escapeHtml(r.realmZh)}</b> <span class="muted">${escapeHtml(r.realm)}</span> <span class="badge none coll-prog">${rg}/${r.candles.length}</span></summary>
+    return `<details class="wiki-card" style="margin-bottom:8px"><summary><b title="${escapeHtml(r.realm)}">${escapeHtml(realmZhName)}</b> <span class="badge none coll-prog">${rg}/${r.candles.length}</span></summary>
       <div class="sp-body">${pin}<div class="perm-list">${items}</div></div></details>`;
   }).join('');
   box.innerHTML = `<p class="note">這 35 根<b>固定不變</b>、每天都能撿，是穩定刷燭光的路線（晨島最多 15 根；暮土沒有永久蠟燭）。打勾記錄已撿，已撿 <b data-colltotal="perm_got">${totG}/${totN}</b>。圖與位置取自 Sky Wiki。</p>${realmsHtml}`;
@@ -657,12 +738,12 @@ function renderPermCandles() {
 // 來源：官方月報 This Month in Sky ＋ Wiki「Double Currency Events」，兩邊對過才寫入。
 // 注意 Wiki 常把結束日的星期寫錯（寫 Friday 實為 Thursday）、把 PDT 標成 UTC-8，以日期為準。
 // 也別被沒寫年份的舊公告騙：官方 X 上「August 19 - September 1」那則是 2025 年發的。
-// treasure：該場每日輪換尋寶蠟燭的根數（平常 4），給「今日蠟燭」卡顯示正確數量用。
+// treasure：該場每日輪換寶藏蠟燭的根數（平常 4），給「今日蠟燭」卡顯示正確數量用。
 const DOUBLE_EVENTS = [
-  { start: '2025-12-31', end: '2026-01-15', treasure: 8, note: '雙倍尋寶燭光🕯️ ＋ 雙倍愛心❤️' },
-  { start: '2026-02-27', end: '2026-03-12', treasure: 8, note: '雙倍季節蠟燭🌙 ＋ 雙倍尋寶蠟燭🕯️' },
-  { start: '2026-06-19', end: '2026-07-02', treasure: 8, note: '雙倍季節蠟燭🌙（每日任務國度 8 束，平常 4）＋ 雙倍尋寶蠟燭🕯️（8 根，平常 4）' },
-  { start: '2026-09-11', end: '2026-09-24', treasure: 8, note: '雙倍季節蠟燭🌙（每日任務國度 8 束，平常 4）＋ 雙倍尋寶蠟燭🕯️（8 根，平常 4）' }
+  { start: '2025-12-31', end: '2026-01-15', treasure: 8, note: '雙倍寶藏燭光🕯️ ＋ 雙倍愛心❤️' },
+  { start: '2026-02-27', end: '2026-03-12', treasure: 8, note: '雙倍季節蠟燭🌙 ＋ 雙倍寶藏蠟燭🕯️' },
+  { start: '2026-06-19', end: '2026-07-02', treasure: 8, note: '雙倍季節蠟燭🌙（每日任務國度 8 束，平常 4）＋ 雙倍寶藏蠟燭🕯️（8 根，平常 4）' },
+  { start: '2026-09-11', end: '2026-09-24', treasure: 8, note: '雙倍季節蠟燭🌙（每日任務國度 8 束，平常 4）＋ 雙倍寶藏蠟燭🕯️（8 根，平常 4）' }
 ];
 /* 雙倍／染料加成活動的合併清單。
  * 主要來源是 SKYDATA.bonusEvents（排程每天讀 Wiki 的 dbl-events.json 自動產生）；
@@ -672,7 +753,7 @@ const DOUBLE_EVENTS = [
 function bonusNote(kinds, dyes) {
   const parts = [];
   if (kinds.indexOf('season') >= 0) parts.push('雙倍季節蠟燭🌙（每日任務國度 8 束，平常 4）');
-  if (kinds.indexOf('treasure') >= 0) parts.push('雙倍尋寶蠟燭🕯️（8 根，平常 4）');
+  if (kinds.indexOf('treasure') >= 0) parts.push('雙倍寶藏蠟燭🕯️（8 根，平常 4）');
   if (kinds.indexOf('heart') >= 0) parts.push('雙倍愛心❤️（好友互送的愛心加倍；活動開始前送出的不算）');
   if (kinds.indexOf('dye') >= 0) {
     const zh = (dyes || []).map(d => DYE_ZH[String(d).toLowerCase()] || d);
@@ -699,7 +780,7 @@ function activeBonusEvents(now) {
   const p = skyParts(now), dk = `${p.year}-${pad(p.month)}-${pad(p.day)}`;
   return bonusEvents().filter(e => dk >= e.start && dk <= e.end);
 }
-// 進行中且有改變尋寶蠟燭數量（treasure）的那一場，給「今日蠟燭」卡用；沒有則 null
+// 進行中且有改變寶藏蠟燭數量（treasure）的那一場，給「今日蠟燭」卡用；沒有則 null
 function activeDoubleEvent(now) {
   return activeBonusEvents(now).find(e => e.treasure) || null;
 }
@@ -747,28 +828,27 @@ function renderEvents(now) {
   box.innerHTML = rows.map(r => {
     const live = r.start <= today;
     const badge = live ? '<span class="badge live">進行中</span>' : '<span class="badge black">即將</span>';
-    const left = live ? `還有 ${daysBetween(today, r.end)} 天` : `${daysBetween(today, r.start)} 天後開始`;
-    // 中文優先、英文另起一行。nm() 產生的「English (中文)」在這張窄卡裡會斷在奇怪的位置
-    const zh = (typeof window !== 'undefined' && window.SKYZH && window.SKYZH[r.name]) || '';
+    const dLeft = daysBetween(today, r.end);
+    const left = live ? (dLeft <= 0 ? '今天結束' : `還有 ${dLeft} 天`) : `${daysBetween(today, r.start)} 天後開始`;
+    // 只出中文（查不到才出英文）；英文原名放 title，滑鼠停留可對照
     const link = r.wiki ? ` <a class="wiki-link" href="${escapeHtml(r.wiki)}" target="_blank" rel="noopener">↗</a>` : '';
-    const title = zh
-      ? `${escapeHtml(zh)}${link}<br><span class="muted fs-tag">${escapeHtml(r.name)}</span>`
-      : `${escapeHtml(r.name)}${link}`;
-    const note = r.note ? `<br><span class="muted fs-tag">${escapeHtml(r.note)}</span>` : '';
-    return `<div class="kv"><span class="k">${badge}<br>${title}${note}</span>
-      <span class="v ev-when">${r.start} ~ ${r.end}<br><span class="muted">${left}</span></span></div>`;
+    const title = `${nm(r.name)}${link}`;
+    // 加成說明放在整列下方、佔滿寬度（塞在左欄會被右邊的日期擠成很窄的一條）
+    const note = r.note ? `<div class="ev-note">${escapeHtml(r.note).split('＋').map(s => s.trim()).filter(Boolean).join('<br>')}</div>` : '';
+    return `<div class="kv${r.note ? ' has-note' : ''}"><span class="k">${badge}<br>${title}</span>
+      <span class="v ev-when">${r.start} ~ ${r.end}<br><span class="muted">${left}</span></span></div>${note}`;
   }).join('') + '<p class="note">日期為太平洋時間。資料來自社群資料集，官方公布新活動後會自動更新。</p>';
 }
 
 /* ---------- 彩染店（Dye Exchange Shop）每週輪換 ----------
- * 位於鳥族村染色工坊樓上。3 輪循環，每週重置（週日 00:00 太平洋）換一輪。
+ * 位於雲巢染色工坊樓上。3 輪循環，每週重置（週日 00:00 太平洋）換一輪。
  * 常見色＝紅/綠/藍，稀有色＝黃/青/紫，每週各取 2 種，組合固定如下。
  *
  * 錨點是實際觀測定出來的 —— Wiki 只寫了輪換規則，沒寫從哪一週起算：
  *   2026-10-18 那週：黃←4綠、紫←4紅、黑←3黃  → 符合第 2 輪
  *   2026-10-11 那週：紫←4紅、青←4藍、黑←3紫  → 符合第 1 輪
  * 兩次觀測相隔一週且各自吻合，故以 2026-10-11（週日）為第 1 輪起點。
- * 注意 10-11 那週正逢 Radiance 活動，店內商品加倍、混入其他顏色，
+ * 注意 10-11 那週正逢彩染活動（Radiance Event），店內商品加倍、混入其他顏色，
  * 但該輪應有的三項都在，不影響判讀。
  *
  * 規則來源：Sky Wiki「Aviary Village#Dye Exchange Shop」(CC BY-SA)
@@ -809,7 +889,7 @@ function renderDye(now) {
   box.innerHTML = `<div class="kv"><span class="k">本週</span><span class="v">第 ${w.week}／${w.total} 輪</span></div>
     <div class="kv"><span class="k">換下一輪</span><span class="v big">${cd(nextWeeklyReset(now).getTime())}</span></div>
     ${deals.map(d => `<div class="kv"><span class="k">${d[1]} ×1 <span class="muted fs-tag">週限 ${d[0]}</span></span><span class="v">${d[2]}</span></div>`).join('')}
-    <p class="note">鳥族村<b>染色工坊</b>樓上，每週日 00:00（太平洋）換一輪，3 輪循環。<b>Radiance 活動期間商品會加倍</b>並混入其他顏色，屆時以遊戲內為準。</p>`;
+    <p class="note">雲巢<b>染色工坊</b>樓上，每週日 00:00（太平洋）換一輪，3 輪循環。<b>彩染活動期間商品會加倍</b>並混入其他顏色，屆時以遊戲內為準。</p>`;
 }
 
 /* ---------- 築巢工坊家具輪換 ----------
@@ -840,14 +920,14 @@ function renderWorkshop(now) {
   if (!box) return;
   const w = workshopWeek(now);
   if (!w) { box.innerHTML = '<p class="note">家具輪換資料載入失敗，請重新整理。</p>'; return; }
-  // 英文原名另起一行：與中文並列時整串太長，會把價格和「可買 N 份」一起擠到換行
+  // 只出中文；英文原名放 title（滑鼠停留可對照）
   const rows = w.items.map(i =>
-    `<div class="kv"><span class="k">${escapeHtml(i.zh)}<br><span class="muted fs-tag">${escapeHtml(i.n)}</span></span>
+    `<div class="kv"><span class="k" title="${escapeHtml(i.n)}">${escapeHtml(i.zh)}</span>
       <span class="v">${i.c}${WS_UNIT[i.u] || i.u}${i.x > 1 ? ` <span class="muted">×${i.x}</span>` : ''}</span></div>`).join('');
   box.innerHTML = `<div class="kv"><span class="k">本週</span><span class="v">第 ${w.week}／${w.total} 輪　<span class="muted">${w.items.length} 件</span></span></div>
     <div class="kv"><span class="k">換下一輪</span><span class="v big">${cd(nextWorkshopFlip(now).getTime())}</span></div>
     ${rows}
-    <p class="note">在鳥族村的<b>築巢工坊</b>販售，每週五 00:00（太平洋）換一輪，13 輪循環。中文為本站自譯，英文為遊戲內原名。另有不輪換的常駐區。</p>`;
+    <p class="note">在雲巢的<b>築巢工坊</b>販售，每週五 00:00（太平洋）換一輪，13 輪循環。家具名稱為本站自譯。另有不輪換的常駐區。</p>`;
 }
 
 function doubleEventHTML(now) {
@@ -867,7 +947,7 @@ function doubleEventHTML(now) {
   const next = all.find(e => e.start > dk);
   const nextLine = next ? `下一場 <b>${next.start}</b>：${next.note}` : '目前查無已公告的下一場（不定期，無固定排程）。';
   return `<details class="dbl-banner"><summary>✨ 雙倍燭光活動：目前無進行中　<span class="muted">· 點看說明</span></summary>
-    <div class="sp-body"><p class="note">「雙倍日」是官方<b>不定期公告</b>的活動（近年每場約兩週），會雙倍<b>季節蠟燭🌙／尋寶蠟燭🕯️／愛心❤️</b>其中幾項，常搭季節或特殊活動。${nextLine}<br>以官方公告為準：<a class="wiki-link" href="https://sky-children-of-the-light.fandom.com/wiki/Double_Currency_Events" target="_blank" rel="noopener">雙倍活動列表 ↗</a></p></div></details>`;
+    <div class="sp-body"><p class="note">「雙倍日」是官方<b>不定期公告</b>的活動（近年每場約兩週），會雙倍<b>季節蠟燭🌙／寶藏蠟燭🕯️／愛心❤️</b>其中幾項，常搭季節或特殊活動。${nextLine}<br>以官方公告為準：<a class="wiki-link" href="https://sky-children-of-the-light.fandom.com/wiki/Double_Currency_Events" target="_blank" rel="noopener">雙倍活動列表 ↗</a></p></div></details>`;
 }
 function renderQuests(now) {
   const box = $('#ov-quests .card-body');
@@ -910,7 +990,7 @@ function renderQuests(now) {
         locMedia = mediaBlock(questAreaLabel(area), area.img, area.pos);
         realmZh = zhName(area.realm);
       } else if (realm && realm.pos) {
-        const rl = zhName(realm.name) + '（' + realm.name + '）';
+        const rl = zhName(realm.name);
         locMedia = mediaBlock(rl, realm.img, realm.pos);
         realmZh = zhName(realm.name);
       } else if (QUEST_ANYWHERE.test(en)) {
@@ -927,7 +1007,7 @@ function renderQuests(now) {
       const ytv = questVideoOf(en, realmZh);
       // 查詢字串放 title 屬性（滑過才看得到），不直接印在畫面上 —— 那是實作細節，
       // 印出來只會把這一列撐長變吵，對使用者沒幫助。
-      const searchLine = `<a class="wiki-link" href="${escapeHtml(sr.zh)}" title="YouTube 搜尋：${escapeHtml(sr.zhQ)}" target="_blank" rel="noopener">中文搜尋↗</a>　<a class="wiki-link" href="${escapeHtml(sr.en)}" title="YouTube search: ${escapeHtml(sr.enQ)}" target="_blank" rel="noopener">英文搜尋↗</a>`;
+      const searchLine = `<a class="wiki-link" href="${escapeHtml(sr.zh)}" title="YouTube 搜尋：${escapeHtml(sr.zhQ)}" target="_blank" rel="noopener">中文搜尋↗</a>　<a class="wiki-link" href="${escapeHtml(sr.en)}" title="YouTube 英文搜尋：${escapeHtml(sr.enQ)}" target="_blank" rel="noopener">英文搜尋↗</a>`;
       let vidBlock;
       if (vid) {
         vidBlock = `<details class="q-loc q-vid"><summary>🎬 影片攻略　<span class="muted">· 點開直接看（免下載）</span></summary>
@@ -967,7 +1047,7 @@ function renderQuests(now) {
       const rows = tasks.map((q, i) => questRow(q, i, true, done)).join('');
       const gUrl = guideImg && guideImg[0] && guideImg[0].url;
       const guideHtml = gUrl ? `<p class="note" style="margin:8px 0 4px">📋 任務玩法圖解（SkyHelper 提供，點看大圖）</p><img class="wl-thumb shard-photo" src="${escapeHtml(gUrl)}" data-full="${escapeHtml(gUrl)}" data-cap="任務玩法圖解" loading="lazy" referrerpolicy="no-referrer" alt="任務玩法圖解" onerror="this.style.display='none'" />` : '';
-      const partial = tasks.length < 4 ? `<p class="note">ℹ️ SkyHelper 今日只收錄到 ${tasks.length} 個任務（完整有 4 個），第 ${tasks.length + 1}~4 個它還沒補。<b>完整當日任務請以遊戲內（家的返回神像／地圖神像黃色圖示）為準</b>，或點下方其他來源對照。頁面會自動補抓。</p>` : '';
+      const partial = tasks.length < 4 ? `<p class="note">ℹ️ SkyHelper 今日只收錄到 ${tasks.length} 個任務（完整有 4 個），第 ${tasks.length + 1}~4 個它還沒補。<b>完整當日任務請以遊戲內（遇境的返回神像／地圖神像黃色圖示）為準</b>，或點下方其他來源對照。頁面會自動補抓。</p>` : '';
       // 收錄不足 4 個的說明只在下方 partial 那條講一次就好，標題不再重複掛
       questsHtml = `<div class="q-prog">📝 今日任務 ${cnt}/${tasks.length}　<span class="muted">更新 ${escapeHtml(upd)}</span></div>${rows}${partial}${guideHtml}${altLinks}`;
     } else {
@@ -1009,16 +1089,16 @@ function shardSummaryHTML(s, now) {
   if (!next) cdHtml = `<span class="muted">今日場次已全部結束</span>`;
   else if (now.getTime() < next.start.getTime()) cdHtml = `下次出現 ${cd(next.start.getTime())}`;
   else cdHtml = `進行中，結束於 ${cd(next.end.getTime())}`;
-  const loc = s.location[0], cap = s.realmZh.split(' ')[0] + ' · ' + s.location[1];
+  const loc = s.location[0], cap = s.realmZh + ' · ' + s.location[1];
   const photo = (typeof shardImg === 'function') ? shardImg(loc) : '';
   const mini = (typeof shardMiniMap === 'function') ? shardMiniMap(loc, cap) : '';
-  const media = (photo || mini) ? `<details class="q-loc"><summary>📍 ${escapeHtml(s.location[1])}（${escapeHtml(loc)}）在哪　<span class="muted">· 看位置圖／地圖</span></summary>
+  const media = (photo || mini) ? `<details class="q-loc"><summary>📍 <span title="${escapeHtml(loc)}">${escapeHtml(s.location[1])}</span> 在哪　<span class="muted">· 看位置圖／地圖</span></summary>
     <div class="shard-media q-media" style="margin-top:6px">
       ${photo ? `<div class="shard-photo-wrap">${imgThumb(photo, cap, 'shard-photo')}</div>` : ''}
       ${mini ? `<div class="shard-map-wrap">${mini}</div>` : ''}
     </div></details>` : '';
-  return `${typeBadge} ${s.realmZh.split(' ')[0]} · ${s.location[1]}
-    <div class="kv"><span class="k">地圖</span><span class="v">${s.location[1]} (${s.location[0]})</span></div>
+  return `${typeBadge} ${s.realmZh} · ${s.location[1]}
+    <div class="kv"><span class="k">地圖</span><span class="v" title="${escapeHtml(s.location[0])}">${s.location[1]}</span></div>
     <div class="kv"><span class="k">狀態</span><span class="v">${cdHtml}</span></div>${media}`;
 }
 
@@ -1044,7 +1124,7 @@ function currentSeason(now) {
 function seasonSummaryHTML(now) {
   const cur = currentSeason(now);
   const userEnd = Store.get('season_end', '');
-  const name = Store.get('season_name', '') || (cur ? cur.short : '');
+  const name = Store.get('season_name', '') || (cur ? zhName(cur.short, zhName(cur.name, cur.short)) : '');
   const end = userEnd || (cur ? cur.end : '');
   const auto = !userEnd && cur;
   if (!end) return `<p class="muted">目前無進行中的季節。</p><p class="note">新季節開始後會自動顯示；也可到「蠟燭預算」分頁手動設定。</p>`;
@@ -1073,11 +1153,11 @@ function renderShards(now) {
       rows += `<div class="shard-day"><span class="d-date">${pad(c.mo)}/${pad(c.d)} 週${wd}</span><span class="d-loc"><span class="badge none">無碎石</span></span></div>`;
     } else {
       const badge = sd.type === 'red' ? `<span class="badge red">紅</span>` : `<span class="badge black">黑</span>`;
-      const lname = sd.realmZh.split(' ')[0] + ' · ' + sd.location[1];
+      const lname = sd.realmZh + ' · ' + sd.location[1];
       rows += `<details class="shard-day-x"><summary class="shard-day">
         <span class="d-date">${pad(c.mo)}/${pad(c.d)} 週${wd}</span>
         <span class="d-loc">${badge} ${lname}</span>
-        <span class="muted" title="Sky ${fmtSkyTime(sd.eruptions[0].start)}（太平洋）">${fmtLocalTime(sd.eruptions[0].start)}</span></summary>
+        <span class="muted" title="遊戲時間 ${fmtSkyTime(sd.eruptions[0].start)}（太平洋）">${fmtLocalTime(sd.eruptions[0].start)}</span></summary>
         <div class="shard-media" style="padding:8px 4px 2px">
           <div class="shard-photo-wrap">${imgThumb(shardImg(sd.location[0]), lname, 'shard-photo')}</div>
           <div class="shard-map-wrap"><p class="note" style="margin:0 0 4px">📍 確切位置：</p>${shardMiniMap(sd.location[0], lname)}</div>
@@ -1093,7 +1173,7 @@ function shardDetailHTML(s, now) {
     return `<span class="badge none">今日無碎石</span>
       <p class="note">${s.time} 場次每逢「${s.time === '1:50' ? '六、日' : s.time === '2:10' ? '日、一' : s.time === '7:40' ? '一、二' : s.time === '2:20' ? '二、三' : '三、四'}」不掉落，今天是週${wd}。</p>`;
   }
-  const badge = s.type === 'red' ? `<span class="badge red">紅石 Red</span>` : `<span class="badge black">黑石 Black</span>`;
+  const badge = s.type === 'red' ? `<span class="badge red">紅石</span>` : `<span class="badge black">黑石</span>`;
   let eruptHTML = '';
   s.eruptions.forEach((e, i) => {
     const isNext = now.getTime() < e.end.getTime() && (i === 0 || now.getTime() >= s.eruptions[i - 1].end.getTime());
@@ -1102,16 +1182,16 @@ function shardDetailHTML(s, now) {
     else if (now.getTime() < e.end.getTime()) status = `進行中 · 結束 ${cd(e.end.getTime())}`;
     else status = `<span class="muted">已結束</span>`;
     eruptHTML += `<div class="eruption${isNext ? ' next' : ''}">
-      <span class="when">第 ${i + 1} 場　<b>${fmtLocal(e.start)}</b>（台灣）　<span class="muted">· Sky ${fmtSkyTime(e.start)}</span></span>
+      <span class="when">第 ${i + 1} 場　<b>${fmtLocal(e.start)}</b>（台灣）　<span class="muted">· 遊戲時間 ${fmtSkyTime(e.start)}</span></span>
       <span>${status}</span></div>`;
   });
   return `${badge}
     <div class="shard-media">
-      <div class="shard-photo-wrap">${imgThumb(shardImg(s.location[0]), s.realmZh.split(' ')[0] + ' · ' + s.location[1], 'shard-photo')}</div>
-      <div class="shard-map-wrap"><p class="note" style="margin:0 0 4px">📍 確切位置：</p>${shardMiniMap(s.location[0], s.realmZh.split(' ')[0] + ' · ' + s.location[1])}</div>
+      <div class="shard-photo-wrap">${imgThumb(shardImg(s.location[0]), s.realmZh + ' · ' + s.location[1], 'shard-photo')}</div>
+      <div class="shard-map-wrap"><p class="note" style="margin:0 0 4px">📍 確切位置：</p>${shardMiniMap(s.location[0], s.realmZh + ' · ' + s.location[1])}</div>
     </div>
     <div class="kv"><span class="k">區域</span><span class="v">${s.realmZh}</span></div>
-    <div class="kv"><span class="k">地圖</span><span class="v">${s.location[1]}（${s.location[0]}）</span></div>
+    <div class="kv"><span class="k">地圖</span><span class="v" title="${escapeHtml(s.location[0])}">${s.location[1]}</span></div>
     <div class="kv"><span class="k">首次出現</span><span class="v">${s.time}（每 ${s.type === 'red' ? 6 : 8} 小時，共 3 場）</span></div>
     <p class="note">「出現」是閘門出現時間，落地約在其後 8 分 40 秒，持續約 4 小時。</p>
     ${eruptHTML}`;
@@ -1139,7 +1219,7 @@ function renderSpirits(now) {
     const visit = tsVisitOn(dateKey(cur.cal));
     const loc = who ? spLoc(who) : null;
     statusHTML = `<span class="badge live">先祖在場中</span> ${who ? '· ' + nm(who) : ''}
-      ${who ? `<div class="ts-portrait-wrap">${imgThumb(tsImgOn(dateKey(cur.cal)), who, 'shard-photo')}</div>` : ''}
+      ${who ? `<div class="ts-portrait-wrap">${imgThumb(tsImgOn(dateKey(cur.cal)), zhName(who), 'shard-photo')}</div>` : ''}
       <div class="kv"><span class="k">本次到達</span><span class="v">${dateKey(cur.cal)}（週${WD_ZH[skyWeekday(cur.cal.y, cur.cal.mo, cur.cal.d)]}）</span></div>
       <div class="kv"><span class="k">離開倒數</span><span class="v big">${cd(cur.departInst.getTime())}</span></div>
       ${loc && loc.pos ? `<div class="kv"><span class="k">原所在</span><span class="v">${escapeHtml(locText(loc))}</span></div>
@@ -1207,7 +1287,7 @@ function renderTsCalendar(now, cur) {
       <summary class="shard-day">
         <span class="d-date">${span}</span>
         <span class="d-loc">${badge} ${nm(who)}</span>
-        ${imgThumb(tsImgOn(date), who, 'ts-portrait')}</summary>
+        ${imgThumb(tsImgOn(date), zhName(who), 'ts-portrait')}</summary>
       <div class="ts-cal-body" style="padding:6px 4px 2px"><p class="muted">載入中…</p></div>
     </details>`;
   };
@@ -1239,7 +1319,7 @@ function renderTsCalendar(now, cur) {
 }
 
 // 集體復刻實際兌換價警語（由該次復刻專屬樹擷取，可信）
-const SV_REAL_NOTE = '<p class="note" style="color:var(--green)">✅ 此次復刻的實際兌換價（普通蠟燭🕯️＋愛心❤️＋升華🕊️），由遊戲內樹狀圖擷取。</p>';
+const SV_REAL_NOTE = '<p class="note" style="color:var(--green)">✅ 此次復刻的實際兌換價（普通蠟燭🕯️＋愛心❤️＋昇華燭🕊️），由遊戲內樹狀圖擷取。</p>';
 // 單一集體復刻先祖：可展開看兌換內容。有專屬復刻樹 → 顯示實際復刻價；無（手動補的場次）→ 退回季節原價（tsItemsInline 自帶⚠️警語）。
 function svSpiritHTML(s) {
   let body;
@@ -1250,7 +1330,7 @@ function svSpiritHTML(s) {
   } else {
     body = tsItemsInline(s.name);
   }
-  return `<details class="wiki-card" style="margin-top:6px"><summary>${imgThumb(s.img, s.name, 'ts-portrait')} ${nm(s.name)}</summary><div class="sp-body">${body}</div></details>`;
+  return `<details class="wiki-card" style="margin-top:6px"><summary>${imgThumb(s.img, zhName(s.name), 'ts-portrait')} ${nm(s.name)}</summary><div class="sp-body">${body}</div></details>`;
 }
 // 集體復刻（回歸先祖）：一次回來一組過往先祖、停留約兩週。列出全部場次（新→舊），標在場/即將/已過。
 function renderSpecialVisits(now) {
@@ -1353,7 +1433,7 @@ function treeNodeHTML(it, items) {
   const free = !it.cost || !Object.keys(it.cost).length;
   const costHtml = free ? '免費' : fc(it.cost);
   const costPlain = free ? '免費' : costHtml.replace(/<[^>]*>/g, '');
-  const label = `${it.name} · ${it.type || ''} · ${costPlain}`;
+  const label = `${itemZh(it.name)} · ${it.type || ''} · ${costPlain}`;
   const ic = iconUrl(it.icon);
   const pass = treeNeedsPass(it);
   const img = ic ? `<img class="tn-ic" src="${escapeHtml(ic)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.style.display='none';this.parentNode.classList.add('noimg')" />` : '';
@@ -1443,7 +1523,7 @@ function onTreeClick(e) {
   const changed = sp.items.filter(x => before.has(x.id) !== after.has(x.id)).length;
   const fc = (typeof fmtCost === 'function') ? fmtCost : () => '';
   const free = !it.cost || !Object.keys(it.cost).length;
-  box.querySelector('.tree-last').innerHTML = `${escapeHtml(it.name)}（${escapeHtml(it.type || '')}）${free ? '免費' : fc(it.cost)} → <b>${on ? '已解鎖' : '未解鎖'}</b>${changed > 1 ? `（連帶 ${changed - 1} 項）` : ''}`;
+  box.querySelector('.tree-last').innerHTML = `${escapeHtml(itemZh(it.name))}（${escapeHtml(it.type || '')}）${free ? '免費' : fc(it.cost)} → <b>${on ? '已解鎖' : '未解鎖'}</b>${changed > 1 ? `（連帶 ${changed - 1} 項）` : ''}`;
   refreshTreeUI();
   computeCandles();
 }
@@ -1481,7 +1561,7 @@ function bindCandles() {
   // 未手動設定時，自動帶入偵測到的當前季節（不寫入儲存，季節換了會自動更新）
   const cur = currentSeason(new Date());
   if (cur) {
-    if (!$('#c-season-name').value) $('#c-season-name').value = cur.short;
+    if (!$('#c-season-name').value) $('#c-season-name').value = zhName(cur.short, zhName(cur.name, cur.short));
     if (!$('#c-season-end').value) $('#c-season-end').value = cur.end;
   }
   candlesBound = true;
@@ -1541,7 +1621,7 @@ function renderProfiles() {
       ${ro ? '' : '<button class="btn" id="prof-share">🔗 分享</button>'}
       <button class="btn danger" id="prof-del">🗑 ${ro ? '移除' : '刪除'}</button>
     </div>
-    <p class="note">每個帳號各自獨立記錄光之翼、圖鑑、任務勾選、蠟燭預算、設定等（主帳／小帳分開存）。切換會重新載入頁面。登入 Google（上方）後每個帳號各自雲端同步、可跨裝置；「🔗 分享」會產生唯讀連結給朋友看你的進度。</p>`;
+    <p class="note">每個帳號各自獨立記錄翼之光、圖鑑、任務勾選、蠟燭預算、設定等（主帳／小帳分開存）。切換會重新載入頁面。登入 Google（上方）後每個帳號各自雲端同步、可跨裝置；「🔗 分享」會產生唯讀連結給朋友看你的進度。</p>`;
   $('#prof-sel').onchange = e => { Profiles.switch(e.target.value); location.reload(); };
   $('#prof-add').onclick = () => {
     const n = prompt('新帳號名稱？', '帳號 ' + (list.length + 1));
@@ -1737,7 +1817,7 @@ function init() {
     else i = tabs.length - 1;
     e.preventDefault(); showTab(tabs[i].dataset.tab); tabs[i].focus();
   });
-  // 光之翼地圖點 / 縮圖 → 點擊跳出燈箱大圖 + 說明（點任意處或 Esc 關閉）
+  // 翼之光地圖點 / 縮圖 → 點擊跳出燈箱大圖 + 說明（點任意處或 Esc 關閉）
   const lb = $('#lightbox'), lbImg = $('#lightbox-img'), lbCap = $('#lightbox-cap');
   const mlb = $('#map-lightbox');
   const closeMapLb = () => { if (mlb) mlb.classList.remove('open'); };
