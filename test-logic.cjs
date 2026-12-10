@@ -45,9 +45,11 @@ eval([
   read('util.js'), read('shards.js'), read('app.js'),
   'globalThis.__api = { workshopWeek, nextWorkshopFlip, dyeWeek, renderWorkshop, renderDye,'
   + ' renderTsCalendar, tsArrival, tsCurrentK, dedupeQuests, qZh, isGuideRow, isBrokenRow,'
-  + ' treeNeedsPass, seasonTreeSpirits, treeToggle, treeStats, candlePlan };',
+  + ' treeNeedsPass, seasonTreeSpirits, treeToggle, treeStats, candlePlan,'
+  + ' DOUBLE_EVENTS, bonusEvents, bonusNote, activeBonusEvents, activeDoubleEvent, doubleEventHTML, upcomingEvents, renderEvents };',
 ].join(LF + ';' + LF));
 const api = globalThis.__api;
+const { parseBonusEvents } = require('./fetch-dbl-wiki.cjs');
 
 /* ---------- 斷言 ---------- */
 let fails = 0, passes = 0;
@@ -221,6 +223,121 @@ eq(api.candlePlan({ have: 10, target: 51, perDay: 5, daysLeft: 8 }).ok, false, '
 const pl2 = api.candlePlan({ have: 60, target: 50, perDay: 0, daysLeft: 0 });
 eq(pl2.need + ',' + pl2.ok + ',' + pl2.perDayNeeded, '0,true,0', '已經夠了：need 0、ok、每天 0');
 eq(api.candlePlan({ have: 0, target: 5, perDay: 9, daysLeft: 0 }).perDayNeeded, Infinity, '季節已結束且還差 → perDayNeeded = Infinity');
+
+/* ---------- 6. 雙倍活動：Wiki 解析（fetch-dbl-wiki.cjs） ---------- */
+console.log('[6] 雙倍活動：Wiki 解析');
+// 全部用自造的 wikitext 與假的 {{#lst:}} 解析器，不碰真實頁面
+const WT = [
+  "==Radiance Event - December 2030==",
+  "From '''Friday, December 4, 2030 at 00:00 PDT (UTC-8)''' through '''Friday, December 17, 2030 at 23:59 PDT (UTC-8)''', players can collect {{Dye||green}} green and {{Dye||White}} white dyes. {{Dye||GREEN}}",
+  "",
+  "==Days of Giving - December 2030==",
+  "{{#lst:Days of Giving|2030}}",
+  "{{Clear}}",
+  "",
+  "==Double Hearts - November 2030==",
+  "<!-- Heart note: '''Monday, January 1, 1999 at 00:00 PST''' -->Hearts and Gifts of Light will be doubled starting on '''Friday, November 13, 2030 at 00:00 PDT (UTC-7)''' until '''Thursday, November 26, 2030 at 23:59 PDT (UTC-7)'''.",
+  "",
+  "==Days of Typo - February 2030==",
+  "[[File:Typo.png|left|thumb|180px|Double hearts [[Promo]] image]]From '''Monday, February 10, 2030 at 00:00 PST''' to '''Friday, February 23, 2029 at 23:59 PST''', Hearts are doubled.",
+  "",
+  "==Days of Nothing - January 2030==",
+  "From '''Monday, January 6, 2030 at 00:00 PST''' to '''Sunday, January 12, 2030 at 23:59 PST''', something unrelated happens.",
+  "",
+  "==Long Event - October 2029==",
+  "From '''Monday, October 1, 2029 at 00:00 PDT''' to '''Friday, December 14, 2029 at 23:59 PST''', Hearts are doubled.",
+  "",
+  "==Double Treasure Candles and Seasonal Light - September 2029==",
+  "From '''Friday, September 11, 2029 at 23:59 PDT''' through '''Friday, September 24, 2029 at 23:59 PDT''', eight Seasonal Candle Bunches and eight [[Treasure Candles]].",
+  "",
+  "==References==",
+  "<references />",
+].join(LF);
+const LST_BODY = "The event began on '''Friday, December 4, 2030 at 00:00 PST (UTC-8)''' and will continue until '''Thursday, December 17, 2030 at 23:59 PST (UTC-8)''', lasting '''14''' days. The event also included a doubling of Seasonal Light and Treasure Candles, and Hearts.";
+const lstCalls = [];
+const logs = [];
+const parsed = parseBonusEvents(WT, (pg, sec) => { lstCalls.push(pg + '|' + sec); return LST_BODY; }, m => logs.push(m));
+const byTitle = t => parsed.find(e => e.title === t);
+eq(parsed.map(e => e.title).join(','), 'Radiance Event,Days of Giving,Double Hearts,Double Treasure Candles and Seasonal Light', '只留下 4 場有效場次（依頁面順序）');
+eq(JSON.stringify(byTitle('Double Hearts')), JSON.stringify({ start: '2030-11-13', end: '2030-11-26', title: 'Double Hearts', kinds: ['heart'] }), '一般場次：日期、title 去掉結尾月份年份、kinds');
+eq(JSON.stringify(byTitle('Double Hearts').start), '"2030-11-13"', '  HTML 註解裡的日期不算（註解在日期之前也不會搶走開始日）');
+eq(byTitle('Double Treasure Candles and Seasonal Light').kinds.join(','), 'season,treasure', '標題＋內文判斷：season、treasure（順序固定）');
+eq(lstCalls.join(';'), 'Days of Giving|2030', '{{#lst:頁名|段名}} 以頁名與段名呼叫解析器');
+const dog = byTitle('Days of Giving');
+eq(dog.start + '~' + dog.end, '2030-12-04~2030-12-17', '  引用內文的日期（略過 \'\'\'14\'\'\' 這種非日期粗體）');
+eq(dog.kinds.join(','), 'season,treasure,heart', '  引用內文的 kinds 依 season、treasure、heart 順序');
+eq(dog.dyes, undefined, '  沒有染料就沒有 dyes 欄位');
+const rad = byTitle('Radiance Event');
+eq(rad.kinds.join(','), 'dye', '染料場次：kinds 只有 dye');
+eq(rad.dyes.join(','), 'Green,White', '  dyes 首字大寫、去重（green／GREEN 併成 Green）');
+eq(logs.some(l => l.indexOf('Days of Typo') >= 0 && l.indexOf('早於') >= 0), true, '結束早於開始的筆誤場次：略過並印 log（且 File 連結內的巢狀 [[ ]] 不影響解析）');
+eq(logs.some(l => l.indexOf('Long Event') >= 0), true, '超過 45 天的場次：略過並印 log');
+eq(logs.some(l => l.indexOf('Days of Nothing') >= 0), true, '認不出 kind 的場次：略過並印 log');
+eq(parsed.some(e => /references/i.test(e.title)), false, '==References== 不是活動');
+eq(parseBonusEvents('沒有任何標題', () => '').length, 0, '頁面格式不對 → 0 場（main 會據此拒絕覆寫檔案）');
+
+/* ---------- 7. 雙倍活動：合併與橫幅（app.js） ---------- */
+console.log('[7] 雙倍活動：合併、橫幅、總覽列');
+const SDATA = global.window.SKYDATA, SZH = global.window.SKYZH;
+const saveBonus = SDATA.bonusEvents, saveEvents = SDATA.events, saveManual = api.DOUBLE_EVENTS.slice(), saveZh = SZH['Days of Giving'];
+api.DOUBLE_EVENTS.splice(0, api.DOUBLE_EVENTS.length,
+  { start: '2030-01-10', end: '2030-01-20', treasure: 8, note: '手動甲' },
+  { start: '2030-03-01', end: '2030-03-10', note: '手動乙' });
+SDATA.bonusEvents = [
+  { start: '2030-01-10', end: '2030-01-25', title: 'X', kinds: ['heart'] },
+  { start: '2030-02-01', end: '2030-02-14', title: 'Days of Giving', kinds: ['season', 'treasure', 'heart'] },
+  { start: '2030-02-01', end: '2030-02-14', title: 'Radiance Event', kinds: ['dye'], dyes: ['Green', 'White'] },
+  { start: '2030-04-01', end: '2030-04-10', title: 'Radiance Event', kinds: ['dye'], dyes: ['Red', 'Black'] },
+  { start: '2030-05-01', end: '2030-05-10', title: 'Radiance Event', kinds: ['dye'] },
+];
+const merged = api.bonusEvents();
+eq(merged.map(e => e.start).join(','), '2030-01-10,2030-02-01,2030-02-01,2030-03-01,2030-04-01,2030-05-01', '合併後依 start 排序；手動有、自動沒有的保留');
+eq(merged[0].note + '|' + merged[0].title, '手動甲|undefined', '同 start：手動整筆取代自動（title 也不殘留）');
+eq(merged.filter(e => e.start === '2030-01-10').length, 1, '  取代而不是並存');
+eq(merged[1].treasure, 8, '自動資料 kinds 含 treasure → treasure 為 8');
+eq(merged[2].treasure, undefined, '  沒有 treasure 的場次不帶 treasure');
+eq(merged[1].note, '雙倍季節蠟燭🌙（每日任務國度 8 束，平常 4）＋雙倍尋寶蠟燭🕯️（8 根，平常 4）＋雙倍愛心❤️（好友互送的愛心加倍；活動開始前送出的不算）', 'note：season＋treasure＋heart 用「＋」串接');
+eq(merged[2].note, '染料加成🎨（綠、白色染料掉落增加）', 'note：染料顏色用中文');
+eq(merged[5].note, '染料加成🎨（染料掉落增加）', 'note：沒有 dyes 時的通用寫法');
+eq(api.bonusNote(['heart'], []), '雙倍愛心❤️（好友互送的愛心加倍；活動開始前送出的不算）', 'note：只有 heart');
+// 同一天兩場都要回傳
+eq(api.activeBonusEvents(at('2030-02-05')).map(e => e.title).join(','), 'Days of Giving,Radiance Event', 'activeBonusEvents：同一天兩場都回傳');
+eq(api.activeBonusEvents(at('2030-02-01')).length + ',' + api.activeBonusEvents(at('2030-02-14')).length, '2,2', '  開始日與結束日（含）都算進行中');
+eq(api.activeBonusEvents(at('2030-02-15')).length, 0, '  結束日隔天不算');
+eq(api.activeDoubleEvent(at('2030-02-05')).title, 'Days of Giving', 'activeDoubleEvent：回傳有 treasure 的那一場');
+eq(api.activeDoubleEvent(at('2030-02-05')).treasure, 8, '  treasure 為 8');
+eq(api.activeDoubleEvent(at('2030-04-05')), null, '  只有染料加成 → null');
+eq(api.activeDoubleEvent(at('2030-03-05')), null, '  手動場次沒有 treasure → null');
+eq(api.activeDoubleEvent(at('2030-01-15')).note, '手動甲', '  手動場次有 treasure → 回傳');
+// 橫幅
+SZH['Days of Giving'] = '測試活動名';
+const bn = api.doubleEventHTML(at('2030-02-05'));
+eq(bn.split('class="dbl-row"').length - 1, 2, '橫幅：進行中的每一場各一塊（2 塊）');
+eq(bn.indexOf('雙倍活動進行中') >= 0 && bn.indexOf('染料加成活動進行中') >= 0, true, '  有雙倍項目叫「雙倍活動進行中」，只有染料叫「染料加成活動進行中」');
+eq(bn.indexOf('（測試活動名）') >= 0, true, '  title 在 SKYZH 有中文就顯示活動名');
+eq(bn.indexOf('至 2030-02-14（太平洋）') >= 0, true, '  結尾顯示「至 YYYY-MM-DD（太平洋）」');
+const bn2 = api.doubleEventHTML(at('2030-02-20'));
+eq(bn2.indexOf('<details') >= 0 && bn2.indexOf('下一場 <b>2030-03-01</b>：手動乙') >= 0, true, '沒有進行中 → 摺疊說明，下一場取自合併後清單');
+// 總覽活動卡
+SDATA.events = [
+  { name: 'Days of Giving', wiki: 'https://example.test/dog', instances: [{ date: '2030-02-01', end: '2030-02-14' }] },
+  { name: 'Radiance Event', instances: [{ date: '2030-02-01', end: '2030-02-16' }] },
+  { name: 'Old', instances: [{ date: '2029-01-01', end: '2029-01-05' }] },
+];
+const up = api.upcomingEvents(at('2030-02-05'));
+eq(up.map(r => r.name).join(','), 'Days of Giving,Radiance Event,染料加成,雙倍活動,染料加成,染料加成', '總覽：同名同日期的併入該列、否則自成一列（中文名），已結束的不列');
+eq(up[0].note, merged[1].note, '  併入的 note 附在資料集那一列');
+eq(up[2].note, '染料加成🎨（綠、白色染料掉落增加）', '  結束日不同 → 不併入，自成一列');
+eq(up.filter(r => r.start === '2030-02-01' && r.name === 'Days of Giving').length, 1, '  Days of Giving 沒有重複列');
+SDATA.events = Array.from({ length: 12 }, (_, i) => ({ name: 'E' + i, instances: [{ date: '2030-06-' + String(i + 1).padStart(2, '0'), end: '2030-06-28' }] }));
+eq(api.upcomingEvents(at('2030-02-05')).length, 8, '總覽列數上限為 8');
+SDATA.events = [{ name: 'Days of Giving', instances: [{ date: '2030-02-01', end: '2030-02-14' }] }];
+api.renderEvents(at('2030-02-05'));
+eq(boxes['#ov-events .card-body'].innerHTML.indexOf('染料加成🎨（綠、白色染料掉落增加）') >= 0, true, 'renderEvents 會把 note 畫出來');
+// 還原，避免影響後面的測試
+SDATA.bonusEvents = saveBonus; SDATA.events = saveEvents;
+api.DOUBLE_EVENTS.splice(0, api.DOUBLE_EVENTS.length, ...saveManual);
+if (saveZh === undefined) delete SZH['Days of Giving']; else SZH['Days of Giving'] = saveZh;
 
 console.log('');
 console.log('結果：' + (fails ? '✗ ' + fails + ' 項失敗（通過 ' + passes + '）' : '✓ 全部通過（' + passes + ' 項）'));

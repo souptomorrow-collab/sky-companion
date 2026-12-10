@@ -83,6 +83,7 @@ node check-health.cjs  # 外部依賴健檢：YouTube 影片可嵌入、SkyHelpe
 node bump-version.cjs  # 自動 bump index.html 的 ?v= 版本號（改 JS/CSS 後執行，別靠記性）
 node build-skydata.cjs # 由 everything.json 重新產生 skydata.js
 node fetch-ts-wiki.cjs # 讀社群 Wiki 復刻先祖公告，已公布但資料集未收錄的寫進 ts-extra.json
+node fetch-dbl-wiki.cjs # 讀社群 Wiki「Double Currency Events」，把雙倍蠟燭／雙倍愛心／染料加成活動寫進 dbl-events.json（內容沒變不重寫）
 node gen-workshop.cjs  # 由 Wiki 重新產生 workshop.js（築巢工坊家具 13 週輪換表）
 node opt-images.cjs    # 壓縮 img/ 下的 WebP
 ```
@@ -92,6 +93,7 @@ GitHub Actions：
 - **health**：每週一自動跑 `check-health.cjs`（影片被刪、API 掛掉、新季節先祖缺中文名、築巢工坊輪換與 Wiki 對不上、當季先祖兌換樹資料缺漏會寄信，不用等使用者回報）。
 - **refresh-data**：每天台灣 10:00 自動重抓社群資料集（`skygame-data`）並 `build-skydata.cjs`，有變動才 bump 版本＋驗證＋自動 commit 推上線（新季節/活動/復刻先祖確認後免手動更新）。
   資料集通常在復刻先祖「到達當天」才收錄，所以同一個 job 會先跑 `fetch-ts-wiki.cjs` 讀社群 Wiki 的公告狀態：官方一公布就先寫進 `ts-extra.json`，網頁提早顯示下一位；Wiki 取不到或格式改了不會擋住資料集更新，但該次 run 會標失敗並寄信。需在 repo Settings → Actions → General → Workflow permissions 設為「Read and write permissions」才能自動 push。
+  同一個 job 也會跑 `fetch-dbl-wiki.cjs`：讀社群 Wiki「Double Currency Events」頁（資料來源為社群 Wiki，CC BY-SA），把雙倍季節蠟燭／尋寶蠟燭／愛心與染料加成這類不定期小活動寫進 `dbl-events.json`，`build-skydata.cjs` 併成 `SKYDATA.bonusEvents`，雙倍橫幅與總覽活動卡就會自動出現；`app.js` 的 `DOUBLE_EVENTS` 手動清單保留當覆寫／離線備援（同開始日以手動為準）。抓取失敗或頁面格式改了時不會覆寫既有檔案，該次 run 會標失敗並寄信。
 
 ## 免責
 

@@ -399,6 +399,11 @@ const dailyQuests = {
   note: '今天的 4 個具體任務無法預測（官方每天決定，只有重置後才知道）；任務地點每天輪換，上線後用各國度的「地圖神像」就會以黃色圖示標出當天任務位置。',
 };
 
+// 雙倍蠟燭／雙倍愛心／染料加成等小活動 dbl-events.json {events:[…]}，由 refresh-data 排程的
+// fetch-dbl-wiki.cjs 讀社群 Wiki 自動產生（檔案可有可無，讀不到就當沒有）。
+let bonusEvents = [];
+try { bonusEvents = JSON.parse(fs.readFileSync(path.join(__dirname, 'dbl-events.json'), 'utf8')).events || []; } catch (e) {}
+
 // ---------- 輸出 ----------
 const SKYDATA = {
   meta: {
@@ -409,6 +414,7 @@ const SKYDATA = {
   },
   seasons, spirits, realms, events, travelingSpirits, specialVisits, currencies, shards, daily, dailyQuests,
   wingedLights, realmShapes, mapShrines, candleMaps, tsCosts, shardImages: SHARD_IMG, shardPos: SHARD_POS,
+  bonusEvents,
 };
 
 const outPath = path.join(__dirname, 'skydata.js');

@@ -664,9 +664,48 @@ const DOUBLE_EVENTS = [
   { start: '2026-06-19', end: '2026-07-02', treasure: 8, note: '雙倍季節蠟燭🌙（每日任務國度 8 束，平常 4）＋ 雙倍尋寶蠟燭🕯️（8 根，平常 4）' },
   { start: '2026-09-11', end: '2026-09-24', treasure: 8, note: '雙倍季節蠟燭🌙（每日任務國度 8 束，平常 4）＋ 雙倍尋寶蠟燭🕯️（8 根，平常 4）' }
 ];
-function activeDoubleEvent(now) {
+/* 雙倍／染料加成活動的合併清單。
+ * 主要來源是 SKYDATA.bonusEvents（排程每天讀 Wiki 的 dbl-events.json 自動產生）；
+ * 上方手動清單 DOUBLE_EVENTS 當「覆寫／離線備援」：start 相同的場次以手動為準（整筆取代自動的，
+ * 同一天有兩場自動資料時也會一起被取代），手動有而自動沒有的照樣保留。依 start 排序。
+ */
+function bonusNote(kinds, dyes) {
+  const parts = [];
+  if (kinds.indexOf('season') >= 0) parts.push('雙倍季節蠟燭🌙（每日任務國度 8 束，平常 4）');
+  if (kinds.indexOf('treasure') >= 0) parts.push('雙倍尋寶蠟燭🕯️（8 根，平常 4）');
+  if (kinds.indexOf('heart') >= 0) parts.push('雙倍愛心❤️（好友互送的愛心加倍；活動開始前送出的不算）');
+  if (kinds.indexOf('dye') >= 0) {
+    const zh = (dyes || []).map(d => DYE_ZH[String(d).toLowerCase()] || d);
+    parts.push(zh.length ? `染料加成🎨（${zh.join('、')}色染料掉落增加）` : '染料加成🎨（染料掉落增加）');
+  }
+  return parts.join('＋');
+}
+function bonusEvents() {
+  const S = (typeof window !== 'undefined' && window.SKYDATA) || {};
+  const manual = DOUBLE_EVENTS.map(e => Object.assign({}, e));
+  const manualStarts = new Set(manual.map(e => e.start));
+  const auto = (S.bonusEvents || [])
+    .filter(e => e && e.start && e.end && !manualStarts.has(e.start))
+    .map(e => {
+      const kinds = e.kinds || [], dyes = e.dyes || [];
+      const o = { start: e.start, end: e.end, title: e.title || '', kinds, dyes, note: bonusNote(kinds, dyes) };
+      if (kinds.indexOf('treasure') >= 0) o.treasure = 8;
+      return o;
+    });
+  return auto.concat(manual).sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : 0));
+}
+// 今天（太平洋日期）落在 start～end 的全部加成場次（同一天可能不只一場）
+function activeBonusEvents(now) {
   const p = skyParts(now), dk = `${p.year}-${pad(p.month)}-${pad(p.day)}`;
-  return DOUBLE_EVENTS.find(e => dk >= e.start && dk <= e.end) || null;
+  return bonusEvents().filter(e => dk >= e.start && dk <= e.end);
+}
+// 進行中且有改變尋寶蠟燭數量（treasure）的那一場，給「今日蠟燭」卡用；沒有則 null
+function activeDoubleEvent(now) {
+  return activeBonusEvents(now).find(e => e.treasure) || null;
+}
+// 只有染料加成（沒有任何雙倍項目）的場次：手動清單沒有 kinds，一律視為雙倍活動
+function isDyeOnly(e) {
+  return !!(e.kinds && e.kinds.length && e.kinds.every(k => k === 'dye'));
 }
 /* ---------- 進行中／即將的活動 ----------
  * 資料來自 skydata 的 events（社群資料集，排程每天更新），所以官方公布新活動後會自動出現。
@@ -681,7 +720,14 @@ function upcomingEvents(now) {
   (S.events || []).forEach(e => (e.instances || []).forEach(i => {
     if (i.date && i.end && i.end >= today) rows.push({ name: e.name, start: i.date, end: i.end, wiki: e.wiki });
   }));
-  return rows.sort((a, b) => (a.start < b.start ? -1 : 1)).slice(0, 6);
+  // 加成活動（雙倍／染料）：開始、結束日都相同且 title 與資料集活動同名（例如 Days of Giving）
+  // 就把 note 附在那一列底下，不另起一列；否則自成一列
+  bonusEvents().filter(b => b.end >= today).forEach(b => {
+    const same = rows.find(r => !r.bonus && r.start === b.start && r.end === b.end && b.title && r.name === b.title);
+    if (same) { same.note = same.note ? same.note + '；' + b.note : b.note; return; }
+    rows.push({ name: isDyeOnly(b) ? '染料加成' : '雙倍活動', start: b.start, end: b.end, note: b.note, bonus: true });
+  });
+  return rows.sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : 0)).slice(0, 8);
 }
 // 兩個太平洋日期相差幾天
 function daysBetween(a, b) {
@@ -708,8 +754,9 @@ function renderEvents(now) {
     const title = zh
       ? `${escapeHtml(zh)}${link}<br><span class="muted fs-tag">${escapeHtml(r.name)}</span>`
       : `${escapeHtml(r.name)}${link}`;
-    return `<div class="kv"><span class="k">${badge}<br>${title}</span>
-      <span class="v">${r.start} ~ ${r.end}<br><span class="muted">${left}</span></span></div>`;
+    const note = r.note ? `<br><span class="muted fs-tag">${escapeHtml(r.note)}</span>` : '';
+    return `<div class="kv"><span class="k">${badge}<br>${title}${note}</span>
+      <span class="v ev-when">${r.start} ~ ${r.end}<br><span class="muted">${left}</span></span></div>`;
   }).join('') + '<p class="note">日期為太平洋時間。資料來自社群資料集，官方公布新活動後會自動更新。</p>';
 }
 
@@ -805,9 +852,19 @@ function renderWorkshop(now) {
 
 function doubleEventHTML(now) {
   const p = skyParts(now), dk = `${p.year}-${pad(p.month)}-${pad(p.day)}`;
-  const active = DOUBLE_EVENTS.find(e => dk >= e.start && dk <= e.end);
-  if (active) return `<div class="dbl-banner on">✨ <b>雙倍燭光活動進行中！</b> ${active.note} <span class="muted">· 至 ${active.end}（太平洋）</span></div>`;
-  const next = DOUBLE_EVENTS.filter(e => e.start > dk).sort((a, b) => a.start < b.start ? -1 : 1)[0];
+  const all = bonusEvents();
+  const active = all.filter(e => dk >= e.start && dk <= e.end);
+  if (active.length) {
+    const zhOf = t => (typeof window !== 'undefined' && window.SKYZH && window.SKYZH[t]) || '';
+    return `<div class="dbl-banner on">` + active.map(e => {
+      const zh = zhOf(e.title);
+      const name = zh ? `（${escapeHtml(zh)}）` : '';
+      // 一場一塊：標題＋截止日一行，加成項目一項一行（note 用「＋」串接，拆開才不會擠成一大段）
+      const lines = escapeHtml(e.note || '').split('＋').map(s => s.trim()).filter(Boolean).join('<br>');
+      return `<div class="dbl-row">✨ <b>${isDyeOnly(e) ? '染料加成活動進行中' : '雙倍活動進行中'}</b>${name} <span class="muted">· 至 ${escapeHtml(e.end)}（太平洋）</span><div class="dbl-note">${lines}</div></div>`;
+    }).join('') + `</div>`;
+  }
+  const next = all.find(e => e.start > dk);
   const nextLine = next ? `下一場 <b>${next.start}</b>：${next.note}` : '目前查無已公告的下一場（不定期，無固定排程）。';
   return `<details class="dbl-banner"><summary>✨ 雙倍燭光活動：目前無進行中　<span class="muted">· 點看說明</span></summary>
     <div class="sp-body"><p class="note">「雙倍日」是官方<b>不定期公告</b>的活動（近年每場約兩週），會雙倍<b>季節蠟燭🌙／尋寶蠟燭🕯️／愛心❤️</b>其中幾項，常搭季節或特殊活動。${nextLine}<br>以官方公告為準：<a class="wiki-link" href="https://sky-children-of-the-light.fandom.com/wiki/Double_Currency_Events" target="_blank" rel="noopener">雙倍活動列表 ↗</a></p></div></details>`;

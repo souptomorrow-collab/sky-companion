@@ -1,0 +1,17 @@
+{
+  "_source": "https://sky-children-of-the-light.fandom.com/wiki/Double_Currency_Events（社群 Wiki，CC BY-SA）",
+  "_note": "由 fetch-dbl-wiki.cjs 自動產生，勿手改",
+  "events": [
+    {"start":"2025-12-02","end":"2025-12-11","title":"Radiance Event","kinds":["dye"]},
+    {"start":"2025-12-31","end":"2026-01-15","title":"Double Light and Heart Event","kinds":["treasure","heart"]},
+    {"start":"2026-02-27","end":"2026-03-12","title":"Double Treasure Candles, Seasonal Light, and Radiance Event","kinds":["season","treasure","dye"]},
+    {"start":"2026-04-24","end":"2026-05-07","title":"Radiance Event","kinds":["dye"],"dyes":["Black","Yellow"]},
+    {"start":"2026-06-19","end":"2026-07-02","title":"Double Treasure Candles, Seasonal Light, and Radiance Event","kinds":["season","treasure","dye"],"dyes":["White","Cyan"]},
+    {"start":"2026-08-14","end":"2026-08-27","title":"Radiance Event","kinds":["dye"],"dyes":["White","Purple"]},
+    {"start":"2026-09-11","end":"2026-09-24","title":"Double Treasure Candles and Seasonal Light","kinds":["season","treasure"]},
+    {"start":"2026-10-02","end":"2026-10-15","title":"Radiance Event","kinds":["dye"],"dyes":["Red","Black"]},
+    {"start":"2026-11-13","end":"2026-11-26","title":"Double Hearts","kinds":["heart"]},
+    {"start":"2026-12-04","end":"2026-12-17","title":"Days of Giving","kinds":["season","treasure","heart"]},
+    {"start":"2026-12-04","end":"2026-12-17","title":"Radiance Event","kinds":["dye"],"dyes":["Green","White"]}
+  ]
+}

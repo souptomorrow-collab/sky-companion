@@ -37,13 +37,21 @@ jobs:
         continue-on-error: true
         run: node fetch-ts-wiki.cjs
 
+      # 雙倍蠟燭／雙倍愛心／染料加成這類不定期小活動：讀社群 Wiki「Double Currency Events」頁，
+      # 寫進 dbl-events.json（內容沒變不重寫），build-skydata 併入後網頁橫幅自動顯示。
+      # 失敗處理同上：continue-on-error，最後一步標 run 失敗寄信。
+      - name: 抓社群 Wiki 的雙倍／染料加成活動
+        id: dbl
+        continue-on-error: true
+        run: node fetch-dbl-wiki.cjs
+
       - name: 重建 skydata.js
         run: node build-skydata.cjs
 
       - name: 有變動才 bump + 驗證 + 提交
         run: |
-          if git diff --quiet -- skydata.js ts-extra.json; then
-            echo "skydata.js / ts-extra.json 皆無變動，今天沒有新資料，跳過。"
+          if git diff --quiet -- skydata.js ts-extra.json dbl-events.json; then
+            echo "skydata.js / ts-extra.json / dbl-events.json 皆無變動，今天沒有新資料，跳過。"
             exit 0
           fi
           MSG="自動更新圖鑑資料（skygame-data 每日重抓）"
@@ -56,7 +64,7 @@ jobs:
           node test-logic.cjs   # 資料變動若讓核心計算算錯，這裡會擋下
           git config user.name  "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add skydata.js index.html ts-extra.json
+          git add skydata.js index.html ts-extra.json dbl-events.json
           git commit -m "$MSG"
           git push
 
@@ -64,4 +72,10 @@ jobs:
         if: steps.ts.outcome == 'failure'
         run: |
           echo "::error::fetch-ts-wiki.cjs 失敗（Wiki 取不到、版面改了或先祖名對不上資料集）。資料集更新已照常完成，但復刻先祖公告需要人工確認。"
+          exit 1
+
+      - name: 雙倍／染料加成活動抓取失敗 → 標記 run 失敗（觸發寄信）
+        if: steps.dbl.outcome == 'failure'
+        run: |
+          echo "::error::fetch-dbl-wiki.cjs 失敗（Wiki 取不到或「Double Currency Events」頁面格式改了）。資料集更新已照常完成，但雙倍／染料加成活動需要人工確認。"
           exit 1
