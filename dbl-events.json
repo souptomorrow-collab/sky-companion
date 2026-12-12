@@ -2,7 +2,6 @@
   "_source": "https://sky-children-of-the-light.fandom.com/wiki/Double_Currency_Events（社群 Wiki，CC BY-SA）",
   "_note": "由 fetch-dbl-wiki.cjs 自動產生，勿手改",
   "events": [
-    {"start":"2025-12-02","end":"2025-12-11","title":"Radiance Event","kinds":["dye"]},
     {"start":"2025-12-31","end":"2026-01-15","title":"Double Light and Heart Event","kinds":["treasure","heart"]},
     {"start":"2026-02-27","end":"2026-03-12","title":"Double Treasure Candles, Seasonal Light, and Radiance Event","kinds":["season","treasure","dye"]},
     {"start":"2026-04-24","end":"2026-05-07","title":"Radiance Event","kinds":["dye"],"dyes":["Black","Yellow"]},
