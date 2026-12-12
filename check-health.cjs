@@ -6,35 +6,46 @@
  *   4. 先祖中文對照覆蓋率（新季節先祖沒中文名 → 寄信提醒；verify 只當警告不會擋部署）
  *   5. 築巢工坊輪換是否與 Wiki 同步
  *   6. 當季每位先祖都有兌換樹資料（蠟燭預算分頁的兌換樹要用）
+ * 連線暫時失敗（逾時、408、429、5xx）會先重試，最多 3 次。
  * 任一失敗 → exit 1。建議每週跑一次（GitHub Actions 已排程）。
  */
 const fs = require('fs');
 const https = require('https');
 
-function get(url) {
+// 對方網站偶爾會暫時連不上（2026-12-07 wikia 回過一次 503），重試後才算失敗，免得寄出誤報信。
+// 只重試暫時性的失敗；404／403／401 這類是真的壞了（影片被刪、設私人），重試沒有意義，直接判失敗。
+const RETRY_WAIT = [2000, 6000]; // 第 2、3 次嘗試前各等幾毫秒（共最多 3 次）
+const isTransient = code => code === 0 || code === 408 || code === 429 || code >= 500; // 0 = 逾時或連線錯誤
+
+function requestOnce(url, timeout, wantBody) {
   return new Promise(resolve => {
-    const req = https.get(url, { headers: { 'User-Agent': 'sky-companion-health/1.0' }, timeout: 15000 }, res => {
-      res.resume();
-      resolve(res.statusCode);
+    const lost = () => resolve({ code: 0, body: null });
+    const req = https.get(url, { headers: { 'User-Agent': 'sky-companion-health/1.0' }, timeout }, res => {
+      const code = res.statusCode;
+      if (!wantBody || code !== 200) { res.resume(); return resolve({ code, body: null }); }
+      let b = ''; res.setEncoding('utf8');
+      res.on('data', c => { b += c; });
+      res.on('end', () => resolve({ code, body: b }));
+      res.on('error', lost); // 內容收到一半斷線
     });
-    req.on('timeout', () => { req.destroy(); resolve(0); });
-    req.on('error', () => resolve(0));
+    req.on('timeout', () => { req.destroy(); lost(); });
+    req.on('error', lost);
   });
 }
 
-// 取回內容（上面的 get 只回狀態碼）
-function getBody(url) {
-  return new Promise(resolve => {
-    const req = https.get(url, { headers: { 'User-Agent': 'sky-companion-health/1.0' }, timeout: 20000 }, res => {
-      if (res.statusCode !== 200) { res.resume(); return resolve(null); }
-      let b = ''; res.setEncoding('utf8');
-      res.on('data', c => { b += c; });
-      res.on('end', () => resolve(b));
-    });
-    req.on('timeout', () => { req.destroy(); resolve(null); });
-    req.on('error', () => resolve(null));
-  });
+async function request(url, timeout, wantBody) {
+  for (let i = 0; ; i++) {
+    const r = await requestOnce(url, timeout, wantBody);
+    if (!isTransient(r.code) || i >= RETRY_WAIT.length) return r;
+    console.log(`  ↻ ${new URL(url).hostname} ${r.code ? 'HTTP ' + r.code : '連線失敗或逾時'}，${RETRY_WAIT[i] / 1000} 秒後重試（第 ${i + 2}／${RETRY_WAIT.length + 1} 次）`);
+    await new Promise(done => setTimeout(done, RETRY_WAIT[i]));
+  }
 }
+
+// 只要狀態碼
+const get = async url => (await request(url, 15000, false)).code;
+// 要內容；拿不到就是 null
+const getBody = async url => (await request(url, 20000, true)).body;
 
 (async () => {
   let fails = 0;
